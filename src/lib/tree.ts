@@ -335,3 +335,109 @@ function packLeaves(leaves: Leaf[]): LeafData {
   return { positions, starts, sizes, seeds, count: n };
 }
 
+function bake(branches: BranchDef[]) {
+  let vCount = 0;
+  let iCount = 0;
+  const plans = branches.map((b) => {
+    const isTrunk = !!b.profile;
+    const radial = isTrunk ? 30 : b.r0 > 0.9 ? 22 : b.r0 > 0.3 ? 14 : 9;
+    const segs = Math.max(isTrunk ? 120 : 24, b.pts.length * (isTrunk ? 6 : 5));
+    vCount += (segs + 1) * (radial + 1);
+    iCount += segs * radial * 6;
+    return { radial, segs };
+  });
+
+  const position = new Float32Array(vCount * 3);
+  const normal = new Float32Array(vCount * 3);
+  const center = new Float32Array(vCount * 3);
+  const aT = new Float32Array(vCount);
+  const aStart = new Float32Array(vCount);
+  const aDur = new Float32Array(vCount);
+  const aDepth = new Float32Array(vCount);
+  const aAng = new Float32Array(vCount);
+  const aSeed = new Float32Array(vCount);
+  const uvs = new Float32Array(vCount * 2);
+  const index = new Uint32Array(iCount);
+
+  let v = 0;
+  let ii = 0;
+  const tmpN = new THREE.Vector3();
+
+  branches.forEach((b, bi) => {
+    const { radial, segs } = plans[bi];
+    const curve = new THREE.CatmullRomCurve3(b.pts, false, "centripetal");
+    const frames = curve.computeFrenetFrames(segs, false);
+    const clen = curve.getLength();
+    const urep = Math.max(1, Math.round((2 * Math.PI * (b.profile ? 2.4 : (b.r0 + b.r1) * 0.5)) / 3.4));
+    const baseVertex = v;
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      const c = curve.getPointAt(t);
+      let rad = b.profile ? b.profile(t) : b.r1 + (b.r0 - b.r1) * Math.pow(1 - t, b.depth === 0 && b.r0 > 0.9 ? 1.3 : 0.9);
+      if (!b.profile) {
+        rad *= 1 + (b.depth === 0 && b.r0 > 0.9 ? 0.3 : 0.12) * Math.exp(-t * 9);
+        rad *= 1 - 0.85 * Math.pow(Math.max(0, (t - 0.94) / 0.06), 2);
+        rad *= 0.1 + 0.9 * Math.min(1, t / 0.05);
+      }
+      const N = frames.normals[i];
+      const B = frames.binormals[i];
+      const amp = Math.min(1, 0.35 + rad * 0.5) * (b.profile ? 0.12 : 0.07);
+      for (let j = 0; j <= radial; j++) {
+        const ang = (j / radial) * Math.PI * 2;
+        const cs = Math.cos(ang);
+        const sn = Math.sin(ang);
+        tmpN.set(N.x * cs + B.x * sn, N.y * cs + B.y * sn, N.z * cs + B.z * sn);
+        const ridgeN = b.profile ? 9 : rad > 0.5 ? 6 : 4;
+        const ridge = 0.5 + 0.5 * Math.sin(ang * ridgeN + 2.2 * Math.sin(t * 13 + bi * 1.7) + bi);
+        const knot = Math.pow(Math.max(0, Math.sin(t * 29 + bi * 5.1 + ang * 1.3)), 6);
+        const bump = 1 + (ridge - 0.5) * amp * 2 + knot * amp * 1.2 + Math.sin(t * 41 + ang * 2 + bi * 3) * amp * 0.35;
+        const o = v * 3;
+        position[o] = c.x + tmpN.x * rad * bump;
+        position[o + 1] = c.y + tmpN.y * rad * bump;
+        position[o + 2] = c.z + tmpN.z * rad * bump;
+        normal[o] = tmpN.x;
+        normal[o + 1] = tmpN.y;
+        normal[o + 2] = tmpN.z;
+        center[o] = c.x;
+        center[o + 1] = c.y;
+        center[o + 2] = c.z;
+        aT[v] = t;
+        aStart[v] = b.start;
+        aDur[v] = b.dur;
+        aDepth[v] = b.depth;
+        aAng[v] = j / radial;
+        aSeed[v] = (bi * 1.618) % 6.283;
+        uvs[v * 2] = (j / radial) * urep;
+        uvs[v * 2 + 1] = (t * clen) / 3.4;
+        v++;
+      }
+    }
+    for (let i = 0; i < segs; i++) {
+      for (let j = 0; j < radial; j++) {
+        const a = baseVertex + i * (radial + 1) + j;
+        const bb = a + radial + 1;
+        index[ii++] = a;
+        index[ii++] = bb;
+        index[ii++] = a + 1;
+        index[ii++] = bb;
+        index[ii++] = bb + 1;
+        index[ii++] = a + 1;
+      }
+    }
+  });
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(position, 3));
+  geometry.setAttribute("normal", new THREE.BufferAttribute(normal, 3));
+  geometry.setAttribute("aCenter", new THREE.BufferAttribute(center, 3));
+  geometry.setAttribute("aT", new THREE.BufferAttribute(aT, 1));
+  geometry.setAttribute("aStart", new THREE.BufferAttribute(aStart, 1));
+  geometry.setAttribute("aDur", new THREE.BufferAttribute(aDur, 1));
+  geometry.setAttribute("aDepth", new THREE.BufferAttribute(aDepth, 1));
+  geometry.setAttribute("aAng", new THREE.BufferAttribute(aAng, 1));
+  geometry.setAttribute("aSeed", new THREE.BufferAttribute(aSeed, 1));
+  geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+  geometry.setIndex(new THREE.BufferAttribute(index, 1));
+  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 12, 0), 120);
+  return geometry;
+}
