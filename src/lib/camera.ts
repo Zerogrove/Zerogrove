@@ -102,3 +102,137 @@ export function takeoverLayout(n: TreeNode, wide: boolean) {
   return { C, D, S: { pos: center, quat: facing(center, C.fwd) } };
 }
 
+const sstep = (x: number) => {
+  const c = Math.min(1, Math.max(0, x));
+  return c * c * c * (c * (c * 6 - 15) + 10);
+};
+
+export interface PathOut {
+  idx: number;
+  wa: number;
+  nextIdx: number;
+  wb: number;
+  orbOn: number;
+  size: number;
+  travel: number;
+}
+
+interface Seg {
+  p0: number;
+  p1: number;
+  run: (u: number, pos: THREE.Vector3, look: THREE.Vector3, orb: THREE.Vector3, out: PathOut) => void;
+}
+
+const MINT_END = new THREE.Vector3(0, 27, 2);
+const LAG = 9;
+
+function trunkPts(yA: number, yB: number, aFrom: number, aTo: number, rad: number) {
+  const pts: THREE.Vector3[] = [];
+  const da = normAngle(aTo - aFrom);
+  const steps = 8;
+  for (let s = 0; s <= steps; s++) {
+    const f = s / steps;
+    const a = aFrom + da * f;
+    const y = yA + (yB - yA) * f;
+    const c = trunkCenter(y);
+    pts.push(new THREE.Vector3(c.x + Math.sin(a) * (trunkRadius(y) + rad), y, c.z + Math.cos(a) * (trunkRadius(y) + rad)));
+  }
+  return pts;
+}
+
+function normAngle(a: number) {
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+const limbPts = (n: TreeNode, ts: number[]) =>
+  ts.map((t) => {
+    const q = n.curve.getPointAt(t);
+    q.y += 1.2;
+    return q;
+  });
+
+export function heroOrb() {
+  return new THREE.Vector3(0, 15, 8);
+}
+
+function dwellSeg(p0: number, p1: number, i: number, n: TreeNode, C: Pose): Seg {
+  const rel = C.pos.clone().sub(n.pos);
+  const relLook = C.look.clone().sub(n.pos);
+  const axis = UP;
+  return {
+    p0,
+    p1,
+    run: (u, pos, look, orb, out) => {
+      const th = Math.PI * sstep((u - 0.8) / 0.2);
+      pos.copy(rel).applyAxisAngle(axis, th).add(n.pos);
+      look.copy(relLook).applyAxisAngle(axis, th).add(n.pos);
+      orb.copy(n.pos);
+      out.idx = i;
+      out.wa = 1;
+      out.wb = 0;
+      out.orbOn = 1;
+      out.size = 1;
+      out.travel = 0;
+    },
+  };
+}
+
+function holdSeg(p0: number, p1: number, pose: Pose, at: THREE.Vector3, size: number): Seg {
+  return {
+    p0,
+    p1,
+    run: (_u, pos, look, orb, out) => {
+      pos.copy(pose.pos);
+      look.copy(pose.look);
+      orb.copy(at);
+      out.idx = -1;
+      out.wa = 0;
+      out.wb = 0;
+      out.orbOn = 1;
+      out.size = size;
+      out.travel = 0;
+    },
+  };
+}
+
+function flightSeg(p0: number, p1: number, pts: THREE.Vector3[], startPose: Pose, from: number, to: number, endPose_: Pose | null, endOrb: THREE.Vector3 | null): Seg {
+  const curve = new THREE.CatmullRomCurve3(pts, false, "centripetal");
+  const L = curve.getLength();
+  const u0 = pts[0].distanceTo(pts[1]) / L;
+  const tmpA = new THREE.Vector3();
+  const tmpB = new THREE.Vector3();
+  return {
+    p0,
+    p1,
+    run: (u, pos, look, orb, out) => {
+      const e = sstep(u);
+      const uo = u0 + (1 - u0) * e;
+      curve.getPointAt(Math.min(1, uo), orb);
+      curve.getPointAt(Math.min(1, uo + 2.5 / L), tmpB);
+      const uc = Math.max(0, uo - LAG / L);
+      curve.getPointAt(uc, tmpA);
+      tmpA.y += 2.6;
+      look.copy(orb).lerp(tmpB, 0.35);
+      pos.copy(tmpA);
+      const bs = sstep(u / 0.3);
+      pos.lerpVectors(startPose.pos, tmpA, bs);
+      look.lerpVectors(startPose.look, look, bs);
+      if (endPose_) {
+        const be = sstep((u - 0.72) / 0.28);
+        pos.lerp(endPose_.pos, be);
+        look.lerp(endPose_.look, be);
+        if (endOrb) orb.lerp(endOrb, be);
+      }
+      out.idx = from;
+      out.wa = 1 - sstep(u / 0.3);
+      out.nextIdx = to;
+      out.wb = to >= 0 ? sstep((u - 0.6) / 0.4) : 0;
+      out.orbOn = 1;
+      out.size = 1 + 1.4 * (1 - sstep(u / 0.5)) * (from < 0 ? 1 : 0);
+      out.travel = Math.pow(Math.sin(Math.PI * e), 0.6);
+    },
+  };
+}
+
