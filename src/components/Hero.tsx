@@ -101,3 +101,58 @@ function HeroIntro({ wide }: { wide: boolean }) {
   );
 }
 
+function Finale({ wide }: { wide: boolean }) {
+  const end = useMemo(() => endPose(wide), [wide]);
+  const group = useRef<THREE.Group>(null);
+  const op = useRef(0) as Op;
+  const base = wide ? 1 : 0.62;
+  const { pointer } = useThree();
+  const tmp = useMemo(() => new THREE.Quaternion(), []);
+  const eul = useMemo(() => new THREE.Euler(), []);
+  const place = useMemo(() => {
+    const pos = end.pos.clone().addScaledVector(end.fwd, 21);
+    pos.y -= wide ? 4.9 : 6.5;
+    const d = new THREE.Object3D();
+    d.position.copy(pos);
+    d.lookAt(pos.clone().sub(end.fwd));
+    return { pos, quat: d.quaternion.clone() };
+  }, [end, wide]);
+
+  useFrame((state) => {
+    const g = group.current;
+    if (!g) return;
+    const k = THREE.MathUtils.smoothstep(anim.p, TL.fin - 0.03, TL.fin + 0.01);
+    op.current = k;
+    g.visible = k > 0.01;
+    g.scale.setScalar(base * (0.85 + 0.15 * k));
+    g.position.copy(place.pos);
+    g.position.y += Math.sin(state.clock.elapsedTime * 0.8) * 0.08;
+    eul.set(-pointer.y * 0.02, pointer.x * 0.03, 0);
+    tmp.setFromEuler(eul);
+    g.quaternion.copy(place.quat).multiply(tmp);
+  });
+
+  return (
+    <group ref={group}>
+      <Shade op={op} size={16} />
+      <FText op={op} from={0} to={0.6} x={0} y={0.7} z={0.3} rise={0.5} font={FONT.serif} fontSize={1.15} textAlign="center" color={C.fg} anchorX="center" anchorY="middle" colorRanges={{ 0: C.fg, 12: C.amber }}>
+        {"Small team, growing grove."}
+      </FText>
+      <FText op={op} from={0.3} to={0.9} x={0} y={-0.45} z={0.1} font={FONT.body} fontSize={0.22} lineHeight={1.5} maxWidth={9} textAlign="center" color={C.muted} anchorX="center" anchorY="middle">
+        {"A small group of developers making things we wanted to exist. The team is growing, and so is the tree."}
+      </FText>
+      <Btn op={op} from={0.5} w={1.9} h={0.55} x={0} y={-1.6} size={0.21} label="GitHub" primary onClick={() => open("https://github.com/itszubariel")} />
+    </group>
+  );
+}
+
+export default function Hero() {
+  const { size } = useThree();
+  const wide = size.width / size.height > 1;
+  return (
+    <>
+      <HeroIntro wide={wide} />
+      <Finale wide={wide} />
+    </>
+  );
+}
