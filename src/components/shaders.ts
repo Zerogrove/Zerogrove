@@ -94,3 +94,59 @@ export const barkFragment = /* glsl */ `
   }
 `;
 
+export const leafVertex = /* glsl */ `
+  uniform float uG;
+  uniform float uTime;
+  uniform float uScale;
+  uniform float uCalm;
+  attribute float aStart;
+  attribute float aSize;
+  attribute float aSeed;
+  varying float vA;
+  varying float vMix;
+  varying float vRot;
+  varying float vTw;
+  void main() {
+    float g = smoothstep(aStart, aStart + 0.012, uG);
+    vec3 p = position;
+    p.y += sin(uTime * 0.5 + aSeed * 1.7) * 0.07;
+    p.x += sin(uTime * 0.3 + aSeed) * 0.05;
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    gl_Position = projectionMatrix * mv;
+    gl_PointSize = min(aSize * g * uScale / max(0.5, -mv.z) * 230.0, 34.0 * uScale);
+    float nearFade = smoothstep(6.0, 20.0, -mv.z);
+    vA = nearFade * (1.0 - uCalm * 0.6);
+    vMix = fract(aSeed * 0.37);
+    vRot = aSeed * 5.1 + sin(uTime * 0.6 + aSeed * 3.0) * 0.25;
+    vTw = 0.5 + 0.5 * sin(uTime * 0.9 + aSeed * 3.0);
+  }
+`;
+
+export const leafFragment = /* glsl */ `
+  varying float vA;
+  varying float vMix;
+  varying float vRot;
+  varying float vTw;
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+  void main() {
+    if (hash(gl_FragCoord.xy) > vA) discard;
+    vec2 uv = gl_PointCoord - 0.5;
+    uv.y = -uv.y;
+    float c = cos(vRot);
+    float s = sin(vRot);
+    uv = vec2(c * uv.x - s * uv.y, s * uv.x + c * uv.y);
+    float y = uv.y + 0.5;
+    float w = 0.34 * pow(max(sin(3.14159 * y), 0.0), 0.7) * (1.0 - 0.25 * y);
+    if (y < 0.02 || y > 0.98 || abs(uv.x) > w) discard;
+    float rel = abs(uv.x) / max(w, 0.001);
+    vec3 emerald = vec3(0.08, 0.8, 0.36);
+    vec3 gold = vec3(1.0, 0.76, 0.28);
+    vec3 base = mix(emerald, gold, smoothstep(0.6, 1.0, vMix));
+    vec3 col = base * (0.5 + 0.7 * (1.0 - rel)) * (0.75 + 0.5 * vTw);
+    float rib = step(abs(uv.x), 0.016) + step(abs(abs(uv.x) - 0.09 * (1.0 - y) - 0.02), 0.008) * 0.0;
+    col += base * rib * 0.9;
+    col *= 0.6 + 0.6 * y;
+    gl_FragColor = vec4(col, 1.0);
+  }
+`;
+
