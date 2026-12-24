@@ -150,3 +150,68 @@ export const leafFragment = /* glsl */ `
   }
 `;
 
+export const flyVertex = /* glsl */ `
+  uniform float uTime;
+  uniform float uScale;
+  uniform float uCalm;
+  attribute float aSeed;
+  varying float vA;
+  varying float vMix;
+  void main() {
+    vec3 p = position;
+    p.y += mod(uTime * (0.35 + fract(aSeed) * 0.5) + aSeed * 9.0, 60.0) - 10.0;
+    p.x += sin(uTime * 0.3 + aSeed * 7.0) * 1.4;
+    p.z += cos(uTime * 0.27 + aSeed * 5.0) * 1.4;
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    gl_Position = projectionMatrix * mv;
+    gl_PointSize = uScale * (0.6 + fract(aSeed * 3.3) * 1.0) / max(0.5, -mv.z) * 90.0;
+    vA = (0.3 + 0.7 * (0.5 + 0.5 * sin(uTime * 1.1 + aSeed * 11.0))) * smoothstep(5.0, 16.0, -mv.z) * (1.0 - uCalm * 0.7);
+    vMix = fract(aSeed * 1.7);
+  }
+`;
+
+export const flyFragment = /* glsl */ `
+  varying float vA;
+  varying float vMix;
+  void main() {
+    float d = length(gl_PointCoord - 0.5);
+    if (d > 0.5) discard;
+    float a = smoothstep(0.5, 0.0, d);
+    vec3 c = mix(vec3(0.4, 1.0, 0.65), vec3(1.0, 0.85, 0.45), step(0.6, vMix));
+    gl_FragColor = vec4(c, a * a * vA * 0.75);
+  }
+`;
+
+export const strandVertex = /* glsl */ `
+  uniform float uG;
+  uniform float uTime;
+  uniform float uScale;
+  uniform float uCalm;
+  attribute float aU;
+  attribute float aSeed;
+  attribute float aStart;
+  varying float vA;
+  varying float vMix;
+  void main() {
+    float g = smoothstep(aStart, aStart + 0.03, uG);
+    float pulse = pow(0.5 + 0.5 * sin(aU * 20.0 - uTime * (1.0 + fract(aSeed) * 0.8) + aSeed * 5.0), 7.0);
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * mv;
+    gl_PointSize = g * (0.8 + pulse * 2.4) * uScale / max(0.5, -mv.z) * 150.0;
+    vA = g * (0.1 + 0.9 * pulse) * (1.0 - smoothstep(0.82, 1.0, aU)) * smoothstep(0.0, 0.05, aU) * smoothstep(5.0, 16.0, -mv.z) * (1.0 - uCalm * 0.5);
+    vMix = fract(aSeed * 0.73);
+  }
+`;
+
+export const strandFragment = /* glsl */ `
+  varying float vA;
+  varying float vMix;
+  void main() {
+    float d = length(gl_PointCoord - 0.5);
+    if (d > 0.5) discard;
+    float a = smoothstep(0.5, 0.0, d);
+    vec3 c = mix(vec3(0.3, 1.0, 0.6), vec3(1.0, 0.85, 0.4), smoothstep(0.35, 0.8, vMix));
+    gl_FragColor = vec4(c, a * a * vA);
+  }
+`;
+
