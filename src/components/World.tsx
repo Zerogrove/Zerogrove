@@ -164,3 +164,81 @@ export function Belts() {
   );
 }
 
+const RING = "ZEROGROVE · FROM ZERO A GROVE · ";
+
+export function RuneRing() {
+  const ref = useRef<THREE.Group>(null);
+  const refs = useRef<any[]>([]);
+  const chars = useMemo(() => RING.split(""), []);
+  useFrame((s, dt) => {
+    if (ref.current) ref.current.rotation.y += dt * 0.035;
+    const k = THREE.MathUtils.smoothstep(anim.G, 0.1, 0.5) * 0.55;
+    refs.current.forEach((t) => {
+      if (t) t.fillOpacity = k;
+    });
+  });
+  const R = 24;
+  return (
+    <group ref={ref} position={[0, -5.6, 0]}>
+      {chars.map((c, i) => {
+        const a = (i / chars.length) * Math.PI * 2;
+        return (
+          <Text
+            key={i}
+            ref={(t) => {
+              refs.current[i] = t;
+            }}
+            position={[Math.sin(a) * R, 0, Math.cos(a) * R]}
+            rotation={[0, a, 0]}
+            font={FONT.serif}
+            fontSize={1.5}
+            color="#7dffb4"
+            anchorX="center"
+            anchorY="middle"
+            fillOpacity={0}
+            material={TEXT_MAT}
+            renderOrder={5}
+          >
+            {c}
+          </Text>
+        );
+      })}
+    </group>
+  );
+}
+
+export function Aura() {
+  const g = useRef<THREE.Sprite>(null);
+  const tex = useMemo(() => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 128;
+    const ctx = c.getContext("2d")!;
+    const gr = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, "rgba(255,255,255,1)");
+    gr.addColorStop(0.35, "rgba(255,255,255,0.35)");
+    gr.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = gr;
+    ctx.fillRect(0, 0, 128, 128);
+    return new THREE.CanvasTexture(c);
+  }, []);
+  useFrame((s) => {
+    if (g.current) {
+      const k = THREE.MathUtils.smoothstep(anim.G, 0.3, 0.9);
+      (g.current.material as THREE.SpriteMaterial).opacity = (0.2 + Math.sin(s.clock.elapsedTime * 0.5) * 0.03) * k;
+    }
+  });
+  return (
+    <>
+      <sprite ref={g} position={[0, 32, 0]} scale={[90, 70, 1]} renderOrder={-6} raycast={() => null}>
+        <spriteMaterial map={tex} color="#9dff9a" transparent opacity={0} blending={THREE.AdditiveBlending} depthWrite={false} />
+      </sprite>
+      <sprite position={[0, 8, 0]} scale={[70, 70, 1]} renderOrder={-6} raycast={() => null}>
+        <spriteMaterial map={tex} color="#1f9d5f" transparent opacity={0.1} blending={THREE.AdditiveBlending} depthWrite={false} />
+      </sprite>
+    </>
+  );
+}
+
+export function Sky() {
+  return <Stars radius={180} depth={80} count={3000} factor={6} saturation={0} fade speed={0.3} />;
+}
