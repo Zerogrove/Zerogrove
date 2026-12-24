@@ -84,3 +84,125 @@ export function RR({
 
 type TextProps = Omit<React.ComponentProps<typeof Text>, "position" | "ref"> & { colorRanges?: Record<number, string> };
 
+export function FText({
+  op,
+  from = 0,
+  to = 1,
+  x = 0,
+  y = 0,
+  z = 0,
+  alpha = 1,
+  rise = 0.22,
+  depth = false,
+  ...props
+}: TextProps & {
+  depth?: boolean; op: Op; from?: number; to?: number; x?: number; y?: number; z?: number; alpha?: number; rise?: number }) {
+  const ref = useRef<any>(null);
+  useFrame(() => {
+    const t = ref.current;
+    if (!t) return;
+    const k = THREE.MathUtils.smoothstep(op.current, from, to);
+    t.fillOpacity = k * alpha;
+    t.position.set(x, y - (1 - k) * rise, z);
+  });
+  return <Text ref={ref} fillOpacity={0} material={depth ? TEXT_MAT_DEPTH : TEXT_MAT} renderOrder={depth ? 4 : 40} {...(props as any)} />;
+}
+
+export function Btn({
+  op,
+  from,
+  w,
+  h = 0.5,
+  x,
+  y,
+  z = 0.12,
+  label,
+  primary,
+  size = 0.19,
+  onClick,
+  align = "center",
+}: {
+  op: Op;
+  from: number;
+  w: number;
+  h?: number;
+  x: number;
+  y: number;
+  z?: number;
+  label: string;
+  primary?: boolean;
+  size?: number;
+  onClick: () => void;
+  align?: "center" | "left";
+}) {
+  const group = useRef<THREE.Group>(null);
+  const fill = useRef<THREE.MeshBasicMaterial | null>(null);
+  const hover = useRef(false);
+  const [, force] = useState(0);
+  const base = useMemo(() => new THREE.Color(primary ? C.mint : "#12211f"), [primary]);
+  const hot = useMemo(() => new THREE.Color(primary ? "#b6ffe8" : "#1d3a35"), [primary]);
+
+  useFrame((_, dt) => {
+    const g = group.current;
+    if (!g) return;
+    const k = THREE.MathUtils.smoothstep(op.current, from, from + 0.35);
+    const target = hover.current ? 1.07 : 1;
+    const s = g.scale.x + (target * (0.8 + 0.2 * k) - g.scale.x) * Math.min(1, dt * 14);
+    g.scale.setScalar(Math.max(0.001, s * k + 0.001));
+    g.position.z += ((hover.current ? z + 0.18 : z) - g.position.z) * Math.min(1, dt * 12);
+    if (fill.current) {
+      fill.current.color.lerp(hover.current ? hot : base, Math.min(1, dt * 12));
+      fill.current.opacity = k;
+    }
+    g.visible = k > 0.01;
+  });
+
+  useEffect(() => {
+    return () => {
+      document.body.style.cursor = "";
+    };
+  }, []);
+
+  return (
+    <group ref={group} position={[x, y, z]}>
+      <mesh
+        position={[0, 0, -0.001]}
+        onClick={(e) => {
+          if (op.current < 0.7) return;
+          e.stopPropagation();
+          onClick();
+        }}
+        onPointerOver={(e) => {
+          if (op.current < 0.7) return;
+          e.stopPropagation();
+          hover.current = true;
+          document.body.style.cursor = "pointer";
+          force((n) => n + 1);
+        }}
+        onPointerOut={() => {
+          hover.current = false;
+          document.body.style.cursor = "";
+          force((n) => n + 1);
+        }}
+      >
+        <planeGeometry args={[w, h]} />
+        <meshBasicMaterial visible={false} />
+      </mesh>
+      <RR w={w} h={h} r={h / 2} color={primary ? C.mint : "#12211f"} matRef={fill} ro={36} />
+      {!primary && <RR w={w + 0.03} h={h + 0.03} r={h / 2} color={C.mint} opacity={0.22} position={[0, 0, -0.004]} ro={35} />}
+      <Text
+        font={FONT.medium}
+        fontSize={size}
+        color={primary ? C.ink : C.fg}
+        anchorX={align === "center" ? "center" : "left"}
+        anchorY="middle"
+        position={[align === "center" ? 0 : -w / 2 + 0.2, 0, 0.01]}
+        raycast={() => null}
+        material={TEXT_MAT}
+        renderOrder={40}
+      >
+        {label}
+      </Text>
+    </group>
+  );
+}
