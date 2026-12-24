@@ -461,3 +461,70 @@ main button {
   color: var(--mint);
 }
 
+.orb-label {
+  display: inline-block;
+  white-space: nowrap;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  padding: 4px 11px;
+  border-radius: 99px;
+  color: var(--fg);
+  background: rgba(4, 9, 11, 0.7);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(6px);
+  transition: all 0.2s;
+  user-select: none;
+}
+
+.orb-label.is-hover {
+  color: #04120e;
+  background: var(--amber);
+  border-color: var(--amber);
+}
+
+@media (max-width: 760px) {
+  .chapter--left,
+  .chapter--right {
+    align-items: flex-end;
+    justify-content: center;
+    padding-bottom: 60px;
+  }
+  .dots {
+    display: none;
+  }
+  .project {
+    align-items: flex-end;
+  }
+  .card,
+  .panel {
+    max-width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hint,
+  .panel {
+    animation: none;
+  }
+  .btn,
+  .btn:hover {
+    transition: none;
+    transform: none;
+  }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.spacer {
+  height: 100svh;
+}
