@@ -215,3 +215,78 @@ export const strandFragment = /* glsl */ `
   }
 `;
 
+export const nebulaVertex = /* glsl */ `
+  varying vec3 vDir;
+  void main() {
+    vDir = normalize(position);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+export const nebulaFragment = /* glsl */ `
+  uniform float uTime;
+  varying vec3 vDir;
+  float hash(vec3 p) {
+    p = fract(p * 0.3183099 + 0.1);
+    p *= 17.0;
+    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+  }
+  float noise(vec3 x) {
+    vec3 i = floor(x);
+    vec3 f = fract(x);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(
+      mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
+      mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y),
+      f.z
+    );
+  }
+  float fbm(vec3 p) {
+    float v = 0.0;
+    float a = 0.5;
+    for (int i = 0; i < 5; i++) {
+      v += a * noise(p);
+      p = p * 2.03 + 11.7;
+      a *= 0.5;
+    }
+    return v;
+  }
+  void main() {
+    vec3 d = normalize(vDir);
+    float t = uTime * 0.015;
+    float n1 = fbm(d * 2.2 + vec3(t, 0.0, -t));
+    float n2 = fbm(d * 4.5 - vec3(0.0, t * 1.5, t));
+    float cloud = smoothstep(0.42, 0.85, n1) * (0.5 + 0.5 * n2);
+    float horizon = 1.0 - abs(d.y);
+    vec3 base = vec3(0.004, 0.02, 0.014);
+    vec3 green = vec3(0.02, 0.22, 0.11);
+    vec3 gold = vec3(0.3, 0.2, 0.04);
+    vec3 col = base + green * cloud * (0.5 + 0.8 * horizon) + gold * smoothstep(0.6, 0.95, n2) * cloud * 0.5;
+    col += vec3(0.02, 0.14, 0.07) * pow(max(d.y, 0.0), 3.0) * 0.6;
+    gl_FragColor = vec4(col, 1.0);
+  }
+`;
+
+export const rayVertex = /* glsl */ `
+  varying vec2 vUv;
+  varying float vAng;
+  void main() {
+    vUv = uv;
+    vAng = atan(position.z, position.x);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+export const rayFragment = /* glsl */ `
+  uniform float uTime;
+  uniform float uOpacity;
+  varying vec2 vUv;
+  varying float vAng;
+  void main() {
+    float stripes = 0.5 + 0.5 * sin(vAng * 9.0 + uTime * 0.12);
+    stripes *= 0.5 + 0.5 * sin(vAng * 17.0 - uTime * 0.09 + 1.3);
+    float fade = smoothstep(0.0, 0.35, vUv.y) * (1.0 - smoothstep(0.7, 1.0, vUv.y));
+    float a = pow(stripes, 1.5) * fade * uOpacity;
+    gl_FragColor = vec4(vec3(0.5, 1.0, 0.65) * 0.9 + vec3(0.4, 0.25, 0.0) * (1.0 - vUv.y), a);
+  }
+`;
