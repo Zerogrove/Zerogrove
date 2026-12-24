@@ -65,3 +65,94 @@ main button {
   pointer-events: auto;
 }
 
+.hud {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  padding: 22px clamp(18px, 4vw, 44px);
+  pointer-events: none;
+}
+
+.wordmark {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-decoration: none;
+  font-size: 15px;
+}
+
+.wordmark-sub {
+  color: var(--muted);
+  font-weight: 400;
+  margin-left: 0.3em;
+}
+
+.wordmark-mark {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--amber);
+  box-shadow: 0 0 14px 2px rgba(245, 180, 92, 0.6);
+}
+
+.dots {
+  position: fixed;
+  right: clamp(14px, 2.4vw, 32px);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: flex-end;
+}
+
+.dot {
+  all: unset;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-direction: row-reverse;
+  padding: 4px;
+}
+
+.dot::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid var(--mint);
+  background: transparent;
+  transition: all 0.3s;
+}
+
+.dot.is-active::before,
+.dot:hover::before,
+.dot:focus-visible::before {
+  background: var(--amber);
+  border-color: var(--amber);
+  box-shadow: 0 0 12px 2px rgba(245, 180, 92, 0.55);
+}
+
+.dot-name {
+  font-size: 12px;
+  color: var(--muted);
+  opacity: 0;
+  transform: translateX(6px);
+  transition: all 0.25s;
+  pointer-events: none;
+}
+
+.dot:hover .dot-name,
+.dot.is-active .dot-name,
+.dot:focus-visible .dot-name {
+  opacity: 1;
+  transform: none;
+}
+
