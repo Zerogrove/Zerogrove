@@ -338,3 +338,123 @@ function Orb({ slug, pos, appearAt, accent, index }: { slug: string; pos: THREE.
   );
 }
 
+function Wisp() {
+  const group = useRef<THREE.Group>(null);
+  const core = useRef<THREE.Mesh>(null);
+  const h1 = useRef<THREE.Sprite>(null);
+  const h2 = useRef<THREE.Sprite>(null);
+  const r1 = useRef<THREE.Mesh>(null);
+  const r2 = useRef<THREE.Mesh>(null);
+  const trail = useRef<THREE.Points>(null);
+  const plight = useRef<THREE.PointLight>(null);
+  const N = 70;
+  const hist = useMemo(() => Array.from({ length: N }, () => new THREE.Vector3(0, -80, 0)), []);
+  const acc = useRef(0);
+  const geo = useMemo(() => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(N * 3), 3));
+    g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(N * 3), 3));
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 12, 0), 200);
+    return g;
+  }, []);
+  const m1 = useMemo(() => new THREE.SpriteMaterial({ map: getHalo(), blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, transparent: true }), []);
+  const m2 = useMemo(() => new THREE.SpriteMaterial({ map: getHalo(), blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, transparent: true }), []);
+  const rm = useMemo(() => new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, toneMapped: false }), []);
+  const cm = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        uniforms: { uCol: { value: new THREE.Color("#ffffff") }, uTime: { value: 0 } },
+        transparent: true,
+        depthTest: false,
+        vertexShader: `varying vec3 vN; varying vec3 vV; varying vec3 vP;
+          void main(){ vec4 mv = modelViewMatrix*vec4(position,1.0); vN = normalize(normalMatrix*normal); vV = normalize(-mv.xyz); vP = position; gl_Position = projectionMatrix*mv; }`,
+        fragmentShader: `uniform vec3 uCol; uniform float uTime; varying vec3 vN; varying vec3 vV; varying vec3 vP;
+          void main(){
+            float nv = clamp(dot(normalize(vN), normalize(vV)), 0.0, 1.0);
+            float f = pow(1.0 - nv, 1.6);
+            float sw = 0.5 + 0.5 * sin(vP.x * 9.0 + vP.y * 7.0 + uTime * 2.2) * sin(vP.z * 8.0 - uTime * 1.7);
+            vec3 hot = vec3(1.0, 0.98, 0.92);
+            vec3 c = mix(hot * 1.6, uCol * 1.5, clamp(f * 1.25 + sw * 0.18, 0.0, 1.0));
+            gl_FragColor = vec4(c, 1.0);
+          }`,
+      }),
+    [],
+  );
+  const tm = useMemo(() => new THREE.PointsMaterial({ map: getHalo(), size: 0.9, vertexColors: true, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, sizeAttenuation: true }), []);
+  const tc = useMemo(() => new THREE.Color(), []);
+
+  useFrame((state, dt) => {
+    const g = group.current;
+    if (!g) return;
+    const t = state.clock.elapsedTime;
+    const on = anim.orbOn * THREE.MathUtils.smoothstep(anim.t, 0.4, 2.4);
+    g.visible = on > 0.01;
+    g.position.copy(anim.orb);
+    const lit = anim.orbLit;
+    const sz = anim.orbSize * (1 + 0.5 * lit) * on;
+    const pulse = 1 + Math.sin(t * 3) * 0.07;
+    g.scale.setScalar(Math.max(0.001, sz));
+    if (plight.current) {
+      plight.current.color.copy(anim.orbCol);
+      plight.current.intensity = (9 + 16 * lit) * on * Math.min(anim.orbSize, 1.6);
+    }
+    cm.uniforms.uCol.value.copy(anim.orbCol);
+    cm.uniforms.uTime.value = t;
+    m1.color.copy(anim.orbCol);
+    m2.color.copy(anim.orbCol);
+    rm.color.copy(anim.orbCol);
+    m1.opacity = 0.9;
+    m2.opacity = 0.2 + 0.12 * lit;
+    if (h1.current) h1.current.scale.setScalar(2.6 * pulse);
+    if (h2.current) h2.current.scale.setScalar(7 + 2 * lit);
+    if (core.current) core.current.scale.setScalar(pulse);
+    if (r1.current) {
+      r1.current.rotation.x = t * 1.1;
+      r1.current.rotation.y = t * 0.6;
+      r1.current.scale.setScalar(0.7 + 0.8 * lit);
+    }
+    if (r2.current) {
+      r2.current.rotation.z = -t * 0.8;
+      r2.current.rotation.x = 1.1 + Math.sin(t * 0.7) * 0.4;
+      r2.current.scale.setScalar(0.7 + 0.8 * lit);
+    }
+    acc.current += dt;
+    if (acc.current > 0.028) {
+      acc.current = 0;
+      hist.pop();
+      hist.unshift(anim.orb.clone());
+    }
+    const pa = geo.attributes.position as THREE.BufferAttribute;
+    const ca = geo.attributes.color as THREE.BufferAttribute;
+    for (let i = 0; i < N; i++) {
+      const h = hist[i];
+      pa.setXYZ(i, h.x, h.y, h.z);
+      const f = Math.pow(1 - i / N, 2.2) * on * 0.8;
+      tc.copy(anim.orbCol);
+      ca.setXYZ(i, tc.r * f, tc.g * f, tc.b * f);
+    }
+    pa.needsUpdate = true;
+    ca.needsUpdate = true;
+  });
+
+  return (
+    <>
+      <points ref={trail} geometry={geo} material={tm} frustumCulled={false} renderOrder={8} />
+      <group ref={group} visible={false}>
+        <mesh ref={core} material={cm} renderOrder={12} raycast={() => null}>
+          <sphereGeometry args={[0.42, 24, 24]} />
+        </mesh>
+        <pointLight ref={plight} distance={46} decay={2} />
+        <sprite ref={h1} material={m1} renderOrder={11} raycast={() => null} />
+        <sprite ref={h2} material={m2} renderOrder={9} raycast={() => null} />
+        <mesh ref={r1} material={rm} renderOrder={10} raycast={() => null}>
+          <torusGeometry args={[0.95, 0.014, 8, 72]} />
+        </mesh>
+        <mesh ref={r2} material={rm} renderOrder={10} raycast={() => null}>
+          <torusGeometry args={[1.35, 0.01, 8, 72]} />
+        </mesh>
+      </group>
+    </>
+  );
+}
+
