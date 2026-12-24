@@ -236,3 +236,62 @@ function flightSeg(p0: number, p1: number, pts: THREE.Vector3[], startPose: Pose
   };
 }
 
+export function buildPath(nodes: TreeNode[], wide: boolean) {
+  const hero = endPose(wide);
+  const ho = heroOrb();
+  const segs: Seg[] = [];
+  const C = nodes.map((n) => poseC(n, wide));
+  const HOLD = TL.ring * 0.35;
+
+  segs.push(holdSeg(0, HOLD, hero, ho, 2.4));
+
+  const first = nodes[0];
+  {
+    const aTo = first.phi;
+    const lead = ho.clone().add(new THREE.Vector3(0, 1, 26));
+    const pts = [lead, ho.clone(), ...trunkPts(ho.y, first.base.y + 1.2, 0, aTo, 4.2), ...limbPts(first, [0.08, 0.3, 0.55, 0.78]), first.pos.clone()];
+    segs.push(flightSeg(HOLD, TL.s[0], pts, hero, -1, 0, C[0], first.pos));
+  }
+
+  nodes.forEach((n, i) => {
+    segs.push(dwellSeg(TL.s[i], TL.e[i], i, n, C[i]));
+    const last = i === nodes.length - 1;
+    const outDir = n.dir.clone();
+    const lead = n.pos.clone().addScaledVector(outDir, 11);
+    lead.y += 2;
+    const back = limbPts(n, [0.8, 0.55, 0.3, 0.08]);
+    const tip = n.pos.clone();
+    const pts: THREE.Vector3[] = [lead, tip, ...back];
+    if (!last) {
+      const m = nodes[i + 1];
+      pts.push(...trunkPts(n.base.y + 1.2, m.base.y + 1.2, n.phi, m.phi, 4.2), ...limbPts(m, [0.08, 0.3, 0.55, 0.78]), m.pos.clone());
+      const startPose = swingEnd(n, C[i]);
+      segs.push(flightSeg(TL.e[i], TL.s[i + 1], pts, startPose, i, i + 1, C[i + 1], m.pos));
+    } else {
+      pts.push(...trunkPts(n.base.y + 1.2, 24, n.phi, n.phi + 2.2, 4.4), MINT_END.clone());
+      const startPose = swingEnd(n, C[i]);
+      segs.push(flightSeg(TL.e[i], TL.fin, pts, startPose, i, -1, endPose(wide), MINT_END));
+    }
+  });
+  segs.push(holdSeg(TL.fin, 1.0001, endPose(wide), MINT_END, 2.2));
+  return { segs };
+}
+
+function swingEnd(n: TreeNode, C: Pose): Pose {
+  const pos = C.pos.clone().sub(n.pos).applyAxisAngle(UP, Math.PI).add(n.pos);
+  const look = C.look.clone().sub(n.pos).applyAxisAngle(UP, Math.PI).add(n.pos);
+  return finish(pos, look);
+}
+
+export function evalPath(path: { segs: Seg[] }, p: number, pos: THREE.Vector3, look: THREE.Vector3, orb: THREE.Vector3, out: PathOut) {
+  const segs = path.segs;
+  let seg = segs[segs.length - 1];
+  for (let i = 0; i < segs.length; i++) {
+    if (p <= segs[i].p1) {
+      seg = segs[i];
+      break;
+    }
+  }
+  const u = Math.min(1, Math.max(0, (p - seg.p0) / Math.max(1e-6, seg.p1 - seg.p0)));
+  seg.run(u, pos, look, orb, out);
+}
