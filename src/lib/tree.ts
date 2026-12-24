@@ -123,3 +123,51 @@ function twig(
   }
 }
 
+interface StrandPts {
+  pts: THREE.Vector3[];
+  seed: number;
+  start: number;
+}
+
+const STRAND_N = 180;
+
+function makeStrand(rand: () => number, q: THREE.Vector3, start: number, trunk: boolean): StrandPts {
+  const R0 = Math.hypot(q.x, q.z);
+  const a0 = Math.atan2(q.z, q.x);
+  const turns = (rand() < 0.5 ? -1 : 1) * (trunk ? 1.2 + rand() * 1.6 : 0.5 + rand() * 1.1) * Math.PI * 2;
+  const yEnd = 35 + rand() * 20;
+  const Rend = 2 + rand() * (trunk ? 4 : 9);
+  const bulge = trunk ? 0.5 + rand() * 1.2 : 2 + rand() * 6;
+  const pts: THREE.Vector3[] = [];
+  for (let i = 0; i <= STRAND_N; i++) {
+    const t = i / STRAND_N;
+    const e = t * t * (3 - 2 * t);
+    const r = R0 + (Rend - R0) * e + bulge * Math.sin(Math.PI * t);
+    const a = a0 + turns * e;
+    const y = q.y + (yEnd - q.y) * Math.pow(t, 0.85) + Math.sin(t * 9 + start * 40) * 0.35;
+    pts.push(new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r));
+  }
+  return { pts, seed: rand() * 6.283, start };
+}
+
+function packStrands(list: StrandPts[]): StrandData {
+  const n = list.length * (STRAND_N + 1);
+  const positions = new Float32Array(n * 3);
+  const us = new Float32Array(n);
+  const seeds = new Float32Array(n);
+  const starts = new Float32Array(n);
+  let k = 0;
+  list.forEach((s) => {
+    s.pts.forEach((p, i) => {
+      positions[k * 3] = p.x;
+      positions[k * 3 + 1] = p.y;
+      positions[k * 3 + 2] = p.z;
+      us[k] = i / STRAND_N;
+      seeds[k] = s.seed;
+      starts[k] = s.start;
+      k++;
+    });
+  });
+  return { positions, us, seeds, starts, count: n };
+}
+
