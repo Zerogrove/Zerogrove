@@ -458,3 +458,99 @@ function Wisp() {
   );
 }
 
+function Rig({ nodes }: { nodes: TreeNode[] }) {
+  const { camera, size } = useThree();
+  const aspect = size.width / size.height;
+  const wide = aspect > 1;
+  const path = useMemo(() => buildPath(nodes, wide), [nodes, wide]);
+  const st = useRef({
+    p: 0,
+    pos: endPose(true).pos.clone(),
+    look: endPose(true).look.clone(),
+    travel: 0,
+    fov: 45,
+  });
+  const fwdTmp = useMemo(() => new THREE.Vector3(), []);
+  const tPos = useMemo(() => new THREE.Vector3(), []);
+  const tLook = useMemo(() => new THREE.Vector3(), []);
+  const out = useMemo<PathOut>(() => ({ idx: -1, wa: 0, nextIdx: -1, wb: 0, orbOn: 1, size: 1, travel: 0 }), []);
+  const accents = useMemo(() => projects.map((x) => new THREE.Color(x.accent)), []);
+  const gold = useMemo(() => new THREE.Color("#ffe9b0"), []);
+  const mint = useMemo(() => new THREE.Color("#8dffc0"), []);
+  const orbT = useMemo(() => new THREE.Vector3(), []);
+
+  useFrame((_, dtRaw) => {
+    const dt = Math.min(dtRaw, 0.05);
+    const s = store.get();
+    const r = st.current;
+
+    r.p += (s.p - r.p) * (1 - Math.exp(-dt * (s.reduced ? 30 : 4)));
+    anim.p = r.p;
+    anim.t += dt;
+    anim.intro = Math.min(1, anim.intro + dt / 7);
+    const introG = 1 - Math.pow(1 - anim.intro, 2.2);
+    const gTarget = s.reduced || s.focus ? 1 : introG;
+    anim.G += (gTarget - anim.G) * (1 - Math.exp(-dt * (s.focus ? 1.6 : 8)));
+
+    let travel = 0;
+    const focusIdx = s.focus ? nodes.findIndex((n) => n.slug === s.focus) : -1;
+    if (focusIdx >= 0) {
+      const h = holdPose(nodes[focusIdx], wide, true);
+      tPos.copy(h.pos);
+      tLook.copy(h.look);
+    } else {
+      evalPath(path, r.p, tPos, tLook, orbT, out);
+      travel = out.travel;
+      anim.orb.copy(orbT);
+      anim.orbOn = out.orbOn;
+      anim.orbSize = out.size;
+      const col = anim.orbCol.copy(out.idx < 0 && out.wa === 0 && out.wb === 0 && r.p > TL.fin ? mint : gold);
+      if (out.wa > 0 && out.idx >= 0) col.lerp(accents[out.idx], out.wa);
+      if (out.wb > 0 && out.nextIdx >= 0) col.lerp(accents[out.nextIdx], out.wb);
+      anim.orbLit = Math.max(out.idx >= 0 ? out.wa : 0, out.nextIdx >= 0 ? out.wb : 0);
+    }
+    if (focusIdx >= 0) anim.orbOn = 0;
+
+    const k = 1 - Math.exp(-dt * (s.reduced ? 30 : 5));
+    r.pos.lerp(tPos, k);
+    r.look.lerp(tLook, k);
+    camera.position.copy(r.pos);
+    camera.lookAt(r.look);
+
+    r.travel += (travel - r.travel) * (1 - Math.exp(-dt * 5));
+    anim.travel = anim.orbOn * (0.5 + 0.5 * r.travel + 0.5 * anim.orbLit);
+    anim.flight = r.travel;
+    fwdTmp.copy(r.look).sub(r.pos).normalize();
+    anim.pulse.copy(anim.orb);
+    let calm = 0;
+    for (let i = 0; i < nodes.length; i++) {
+      const dw = TL.e[i] - TL.s[i];
+      const on = THREE.MathUtils.smoothstep(r.p, TL.s[i] - 0.1 * TL.travelP, TL.s[i] + 0.1 * dw) * (1 - THREE.MathUtils.smoothstep(r.p, TL.e[i] - 0.1 * dw, TL.e[i] + 0.1 * TL.travelP));
+      calm = Math.max(calm, on);
+    }
+    anim.calm += (calm - anim.calm) * (1 - Math.exp(-dt * 3));
+    const cam = camera as THREE.PerspectiveCamera;
+    const tFov = 45 + 9 * r.travel;
+    r.fov += (tFov - r.fov) * (1 - Math.exp(-dt * 4));
+    if (Math.abs(cam.fov - r.fov) > 0.02) {
+      cam.fov = r.fov;
+      cam.updateProjectionMatrix();
+    }
+  });
+
+  return null;
+}
+
+function Backdrop() {
+  return (
+    <>
+      <Nebula />
+      <Sky />
+      <Aura />
+      <Rays />
+      <Belts />
+      <RuneRing />
+    </>
+  );
+}
+
