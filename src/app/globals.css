@@ -347,3 +347,117 @@ main button {
   color: var(--muted);
 }
 
+.project {
+  min-height: 100svh;
+  display: flex;
+  align-items: center;
+  padding: 100px clamp(20px, 6vw, 96px) 60px;
+}
+
+.panel {
+  max-width: 520px;
+  animation: rise 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) 0.25s both;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.back {
+  display: inline-block;
+  font-size: 13px;
+  color: var(--muted);
+  text-decoration: none;
+  margin-bottom: 22px;
+  transition: color 0.2s;
+}
+
+.back:hover {
+  color: var(--mint);
+}
+
+.parts {
+  margin-top: 30px;
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+}
+
+.parts-title {
+  font-size: 12px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 500;
+  margin-bottom: 12px;
+}
+
+.parts ul {
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+
+.parts a {
+  display: flex;
+  flex-direction: column;
+  padding: 11px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  text-decoration: none;
+  transition: border-color 0.2s, background 0.2s;
+}
+
+.parts a:hover {
+  border-color: var(--mint);
+  background: rgba(127, 232, 200, 0.05);
+}
+
+.parts strong {
+  font-weight: 500;
+}
+
+.parts span {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.pager {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 30px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.pager-link {
+  text-decoration: none;
+  display: flex;
+  flex-direction: column;
+  font-weight: 500;
+  transition: color 0.2s;
+}
+
+.pager-link small {
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.pager-link--next {
+  text-align: right;
+}
+
+.pager-link:hover {
+  color: var(--mint);
+}
+
