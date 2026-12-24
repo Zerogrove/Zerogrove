@@ -153,3 +153,103 @@ function Panel({ node, index, wide }: { node: TreeNode; index: number; wide: boo
   );
 }
 
+function Chips({ op, items, x, y }: { op: Op; items: string[]; x: number; y: number }) {
+  let cx = x;
+  return (
+    <>
+      {items.map((t, i) => {
+        const w = t.length * 0.1 + 0.4;
+        const pos = cx + w / 2;
+        cx += w + 0.12;
+        return <Chip key={t} op={op} from={0.45 + i * 0.04} x={pos} y={y} w={w} label={t} />;
+      })}
+    </>
+  );
+}
+
+function Chip({ op, from, x, y, w, label }: { op: Op; from: number; x: number; y: number; w: number; label: string }) {
+  const g = useRef<THREE.Group>(null);
+  const line = useRef<THREE.MeshBasicMaterial | null>(null);
+  useFrame(() => {
+    const k = THREE.MathUtils.smoothstep(op.current, from, from + 0.3);
+    if (g.current) {
+      g.current.visible = k > 0.01;
+      g.current.scale.setScalar(Math.max(0.001, 0.7 + 0.3 * k));
+    }
+    if (line.current) line.current.opacity = k * 0.35;
+  });
+  return (
+    <group ref={g} position={[x, y, 0.08]}>
+      <RR w={w} h={0.34} r={0.17} color={C.mint} opacity={0.3} matRef={line} ro={33} />
+      <RR w={w - 0.04} h={0.3} r={0.15} color={C.bg} opacity={1} position={[0, 0, 0.002]} ro={34} />
+      <FText op={op} from={from} to={from + 0.3} z={0.01} font={FONT.body} fontSize={0.135} color={C.mint} anchorX="center" anchorY="middle" rise={0}>
+        {label}
+      </FText>
+    </group>
+  );
+}
+
+function Part({ op, from, y, name, note, onClick }: { op: Op; from: number; y: number; name: string; note: string; onClick: () => void }) {
+  const g = useRef<THREE.Group>(null);
+  const hover = useRef(false);
+  const fill = useRef<THREE.MeshBasicMaterial | null>(null);
+  const base = useMemo(() => new THREE.Color("#0b1a18"), []);
+  const hot = useMemo(() => new THREE.Color("#173530"), []);
+  useFrame((_, dt) => {
+    const k = THREE.MathUtils.smoothstep(op.current, from, from + 0.3);
+    const gg = g.current;
+    if (!gg) return;
+    gg.visible = k > 0.01;
+    const tx = (hover.current ? 0.12 : 0) - (1 - k) * 0.5;
+    gg.position.x += (tx - gg.position.x) * Math.min(1, dt * 12);
+    if (fill.current) {
+      fill.current.color.lerp(hover.current ? hot : base, Math.min(1, dt * 12));
+      fill.current.opacity = k;
+    }
+  });
+  return (
+    <group ref={g} position={[0, y, 0.08]}>
+      <mesh
+        position={[0, 0, -0.001]}
+        onClick={(e) => {
+          if (op.current < 0.7) return;
+          e.stopPropagation();
+          onClick();
+        }}
+        onPointerOver={(e) => {
+          if (op.current < 0.7) return;
+          e.stopPropagation();
+          hover.current = true;
+          document.body.style.cursor = "pointer";
+        }}
+        onPointerOut={() => {
+          hover.current = false;
+          document.body.style.cursor = "";
+        }}
+      >
+        <planeGeometry args={[CW, 0.58]} />
+        <meshBasicMaterial visible={false} />
+      </mesh>
+      <RR w={CW} h={0.58} r={0.16} color="#0b1a18" matRef={fill} ro={33} />
+      <RR w={CW + 0.03} h={0.61} r={0.17} color={C.mint} opacity={0.18} position={[0, 0, -0.004]} ro={32} />
+      <FText op={op} from={from} to={from + 0.3} x={-CW / 2 + 0.2} y={0.1} z={0.02} font={FONT.medium} fontSize={0.19} color={C.fg} anchorX="left" anchorY="middle" rise={0}>
+        {name}
+      </FText>
+      <FText op={op} from={from} to={from + 0.3} x={-CW / 2 + 0.2} y={-0.13} z={0.02} font={FONT.body} fontSize={0.135} color={C.muted} anchorX="left" anchorY="middle" rise={0}>
+        {note}
+      </FText>
+    </group>
+  );
+}
+
+export default function Panels({ nodes }: { nodes: TreeNode[] }) {
+  const { size } = useThree();
+  const wide = size.width / size.height > 1;
+  return (
+    <>
+      {nodes.map((n, i) => (
+        <Panel key={`${n.slug}-${wide}`} node={n} index={i} wide={wide} />
+      ))}
+    </>
+  );
+}
