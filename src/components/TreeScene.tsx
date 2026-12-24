@@ -198,3 +198,143 @@ function Tree() {
   );
 }
 
+let haloTexture: THREE.CanvasTexture | null = null;
+function getHalo() {
+  if (haloTexture) return haloTexture;
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const ctx = c.getContext("2d")!;
+  const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, "rgba(255,255,255,1)");
+  g.addColorStop(0.25, "rgba(255,255,255,0.5)");
+  g.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  haloTexture = new THREE.CanvasTexture(c);
+  return haloTexture;
+}
+
+const SelectContext = { current: (_slug: string) => {} };
+export function setSelectHandler(fn: (slug: string) => void) {
+  SelectContext.current = fn;
+}
+
+function Orb({ slug, pos, appearAt, accent, index }: { slug: string; pos: THREE.Vector3; appearAt: number; accent: string; index: number }) {
+  const group = useRef<THREE.Group>(null);
+  const core = useRef<THREE.Mesh>(null);
+  const halo = useRef<THREE.Sprite>(null);
+  const ring1 = useRef<THREE.Mesh>(null);
+  const ring2 = useRef<THREE.Mesh>(null);
+  const labelRef = useRef<any>(null);
+  const hoverRef = useRef(false);
+  const [hover, setHover] = useState(false);
+  const label = projects.find((x) => x.slug === slug)!.name;
+  const coreColor = useMemo(() => new THREE.Color(accent).lerp(new THREE.Color("#ffffff"), 0.55), [accent]);
+  const haloMat = useMemo(
+    () =>
+      new THREE.SpriteMaterial({
+        map: getHalo(),
+        color: accent,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        depthTest: false,
+        transparent: true,
+      }),
+    [],
+  );
+  const ringMat = useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        color: accent,
+        transparent: true,
+        opacity: 0.55,
+        blending: THREE.AdditiveBlending,
+        depthTest: false,
+        depthWrite: false,
+      }),
+    [],
+  );
+  const tmp = useRef(0);
+
+  useFrame((state, dt) => {
+    const t = state.clock.elapsedTime;
+    const appear = THREE.MathUtils.smoothstep(anim.G, appearAt - 0.004, appearAt + 0.014);
+    tmp.current += (appear - tmp.current) * Math.min(1, dt * 6);
+    const dw = TL.e[index] - TL.s[index];
+    const reach = THREE.MathUtils.smoothstep(anim.p, TL.s[index] - 0.3 * TL.travelP, TL.s[index]) * (1 - 0.35 * THREE.MathUtils.smoothstep(anim.p, TL.e[index], TL.e[index] + 0.3 * TL.travelP + dw * 0));
+    const lit = store.get().focus ? 0.9 : 0.18 + 0.82 * reach;
+    haloMat.opacity = 0.2 + 0.8 * lit;
+    ringMat.opacity = 0.15 + 0.5 * lit;
+    const s = tmp.current * (hoverRef.current ? 1.3 : 1) * (0.55 + 0.45 * lit);
+    const pulse = 1 + Math.sin(t * 2 + appearAt * 90) * 0.08;
+    if (group.current) group.current.scale.setScalar(Math.max(0.0001, s));
+    if (halo.current) halo.current.scale.setScalar(3.4 * pulse * (hoverRef.current ? 1.25 : 1));
+    if (core.current) core.current.scale.setScalar(pulse);
+    if (ring1.current) {
+      ring1.current.rotation.x = t * 0.9 + appearAt * 40;
+      ring1.current.rotation.y = t * 0.5;
+    }
+    if (ring2.current) {
+      ring2.current.rotation.z = -t * 0.7;
+      ring2.current.rotation.x = 1.1 + Math.sin(t * 0.6) * 0.4;
+    }
+    if (labelRef.current) {
+      const target = (hoverRef.current ? 1 : 0) * tmp.current;
+      labelRef.current.fillOpacity += (target - labelRef.current.fillOpacity) * Math.min(1, dt * 8);
+    }
+  });
+
+  useEffect(() => {
+    document.body.style.cursor = hover ? "pointer" : "";
+    return () => {
+      document.body.style.cursor = "";
+    };
+  }, [hover]);
+
+  return (
+    <group ref={group} position={pos}>
+      <mesh
+        ref={core}
+        renderOrder={10}
+        onClick={(e) => {
+          e.stopPropagation();
+          SelectContext.current(slug);
+        }}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          hoverRef.current = true;
+          setHover(true);
+        }}
+        onPointerOut={() => {
+          hoverRef.current = false;
+          setHover(false);
+        }}
+      >
+        <sphereGeometry args={[0.42, 24, 24]} />
+        <meshBasicMaterial color={coreColor} depthTest={false} transparent toneMapped={false} />
+      </mesh>
+      <mesh ref={ring1} material={ringMat} renderOrder={9} raycast={() => null}>
+        <torusGeometry args={[0.95, 0.012, 8, 72]} />
+      </mesh>
+      <mesh ref={ring2} material={ringMat} renderOrder={9} raycast={() => null}>
+        <torusGeometry args={[1.35, 0.008, 8, 72]} />
+      </mesh>
+      <sprite ref={halo} material={haloMat} renderOrder={9} raycast={() => null} />
+      <Billboard position={[0, -1.35, 0]}>
+        <Text
+          ref={labelRef}
+          font="/fonts/body-medium.woff"
+          fontSize={0.34}
+          color="#e8f3f0"
+          anchorX="center"
+          anchorY="middle"
+          fillOpacity={0}
+          renderOrder={11}
+        >
+          {label}
+        </Text>
+      </Billboard>
+    </group>
+  );
+}
+
