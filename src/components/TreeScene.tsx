@@ -554,3 +554,116 @@ function Backdrop() {
   );
 }
 
+function Lights() {
+  const key = useRef<THREE.DirectionalLight>(null);
+  useEffect(() => {
+    const l = key.current;
+    if (!l) return;
+    l.target.position.set(0, 14, 0);
+    l.target.updateMatrixWorld();
+  }, []);
+  return (
+    <>
+      <hemisphereLight args={["#7dffb8", "#02100a", 0.55]} />
+      <directionalLight
+        ref={key}
+        position={[-26, 48, 32]}
+        intensity={2.6}
+        color="#ffe2a6"
+        castShadow
+        shadow-mapSize={[2048, 2048]}
+        shadow-camera-left={-44}
+        shadow-camera-right={44}
+        shadow-camera-top={44}
+        shadow-camera-bottom={-44}
+        shadow-camera-near={1}
+        shadow-camera-far={160}
+        shadow-bias={-0.0004}
+        shadow-normalBias={0.06}
+      />
+      <directionalLight position={[20, 12, -48]} intensity={1.8} color="#3dffa0" />
+      <Environment resolution={128} frames={1} environmentIntensity={0.55}>
+        <Lightformer form="ring" color="#3dffa0" intensity={2.2} position={[0, 6, -9]} scale={11} />
+        <Lightformer color="#ffd98a" intensity={1.6} position={[-9, 7, 6]} scale={[7, 7, 1]} rotation-y={Math.PI / 3} />
+        <Lightformer color="#8affc8" intensity={0.8} position={[9, 2, 8]} scale={[8, 4, 1]} rotation-y={-Math.PI / 3} />
+      </Environment>
+    </>
+  );
+}
+
+function Scene() {
+  const nodes = useMemo(() => getTree().nodes, []);
+  const { size } = useThree();
+  const wide = size.width / size.height > 1;
+  const dofRef = useRef<any>(null);
+  const forced = useMemo(() => {
+    if (typeof window === "undefined") return null;
+    const q = new URLSearchParams(window.location.search).get("q");
+    return q === null ? null : Number(q);
+  }, []);
+  const [quality, setQuality] = useState(forced ?? 2);
+  const { gl } = useThree();
+  const perf = useRef({ acc: 0, n: 0, t: 0, cool: 0 });
+  useEffect(() => {
+    gl.setPixelRatio(Math.min(window.devicePixelRatio, quality >= 2 ? 2 : quality === 1 ? 1.5 : 1));
+    gl.shadowMap.enabled = quality >= 1;
+  }, [quality, gl]);
+  useFrame((_, dt) => {
+    if (forced !== null) return;
+    const f = perf.current;
+    f.t += dt;
+    if (f.t < 6) return;
+    f.acc += dt;
+    f.n++;
+    f.cool -= dt;
+    if (f.n >= 90) {
+      const avg = f.acc / f.n;
+      f.acc = 0;
+      f.n = 0;
+      if (avg > 1 / 34 && f.cool <= 0 && quality > 0) {
+        f.cool = 4;
+        setQuality(quality - 1);
+      }
+    }
+  });
+  useFrame(() => {
+    const d = dofRef.current;
+    if (!d) return;
+    d.focusRange = 9;
+    const want = 3.2 * THREE.MathUtils.smoothstep(anim.flight, 0.25, 0.7) * (1 - anim.calm);
+    d.bokehScale += (want - d.bokehScale) * 0.1;
+  });
+  return (
+    <>
+      <color attach="background" args={["#020a06"]} />
+      <fogExp2 attach="fog" args={["#031a0e", 0.0035]} />
+      <Lights />
+      <Rig nodes={nodes} />
+      <Backdrop />
+      <Tree />
+      <Panels nodes={nodes} />
+      <Takeovers nodes={nodes} wide={wide} />
+      <Wisp />
+      <Hero />
+      <EffectComposer key={quality} multisampling={quality >= 2 ? 4 : quality === 1 ? 2 : 0}>
+        {quality >= 2 ? <N8AO aoRadius={2.2} distanceFalloff={1.2} intensity={2.6} quality="medium" halfRes /> : <></>}
+        {quality >= 1 ? <DepthOfField ref={dofRef} target={anim.orb} focusRange={20} bokehScale={3} resolutionScale={0.5} /> : <></>}
+        <Bloom intensity={1.0} luminanceThreshold={0.3} luminanceSmoothing={0.5} mipmapBlur />
+        <Vignette eskil={false} offset={0.2} darkness={0.75} />
+      </EffectComposer>
+    </>
+  );
+}
+
+export default function TreeScene() {
+  return (
+    <Canvas
+      shadows="soft"
+      dpr={[1, 2]}
+      camera={{ position: [0, -5, 50], fov: 45, near: 0.5, far: 400 }}
+      gl={{ antialias: true, powerPreference: "high-performance" }}
+    >
+      <Scene />
+    </Canvas>
+  );
+}
