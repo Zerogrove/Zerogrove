@@ -189,6 +189,82 @@ const puffMaterial = (map: THREE.Texture, dark: boolean) =>
       }`,
   });
 
+const sparkleMaterial = (map: THREE.Texture) =>
+  new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: uniforms(map),
+    vertexShader: `
+      attribute vec4 aSeed;
+      attribute vec3 aCol;
+      uniform float uTime;
+      uniform float uScale;
+      uniform float uEnd;
+      varying vec3 vCol;
+      void main() {
+        vec3 p = position;
+        float t = uTime * (0.25 + 0.3 * aSeed.y);
+        p += vec3(sin(t + aSeed.x * 40.0), cos(t * 0.8 + aSeed.y * 40.0), sin(t * 0.7 + aSeed.z * 40.0)) * 0.45;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        float wink = pow(0.5 + 0.5 * sin(uTime * (0.7 + 2.0 * aSeed.z) + aSeed.x * 60.0), 3.0);
+        vCol = aCol * (0.35 + 1.1 * wink + 0.35 * uEnd) * smoothstep(3.0, 14.0, -mv.z);
+        float size = (0.1 + 0.3 * aSeed.w * aSeed.w * aSeed.w) * uScale / -mv.z;
+        vCol *= min(1.0, size / 1.6);
+        gl_PointSize = clamp(size, 1.6, 26.0);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      uniform float uOn;
+      varying vec3 vCol;
+      void main() {
+        float r = length(gl_PointCoord - 0.5) * 2.0;
+        float a = exp(-r * r * 5.0) * smoothstep(1.0, 0.7, r);
+        gl_FragColor = vec4(vCol * a * uOn, 1.0);
+      }`,
+  });
+
+const streamMaterial = (map: THREE.Texture) =>
+  new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: uniforms(map),
+    vertexShader: `
+      attribute vec4 aOrbit;
+      attribute vec4 aSeed;
+      attribute vec3 aCol;
+      uniform float uTime;
+      uniform float uScale;
+      uniform float uEnd;
+      varying vec3 vCol;
+      void main() {
+        float turn = aSeed.x * 6.2832 + uTime * aOrbit.w;
+        float wob = sin(turn * 3.0 + aOrbit.x) * 1.5 + sin(turn * 5.0 - aOrbit.x * 2.0) * 0.6;
+        float r = aOrbit.x + wob + (aSeed.y - 0.5) * (1.0 + 2.4 * aSeed.z);
+        vec3 p = vec3(cos(turn) * r, sin(turn * 2.0 + aOrbit.x) * 1.6 + (aSeed.w - 0.5) * 1.8, sin(turn) * r);
+        float a = aOrbit.y;
+        p.yz = mat2(cos(a), -sin(a), sin(a), cos(a)) * p.yz;
+        p.xy = mat2(cos(aOrbit.z), -sin(aOrbit.z), sin(aOrbit.z), cos(aOrbit.z)) * p.xy;
+        p.y += 7.0;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        float run = fract(aSeed.x * 2.0 - uTime * 0.05 + aOrbit.x * 0.37);
+        float comet = pow(run, 14.0);
+        vCol = mix(aCol, vec3(0.85, 1.0, 0.92), comet * 0.7) * (0.55 + 0.3 * uEnd + 2.4 * comet) * smoothstep(4.0, 16.0, -mv.z);
+        float size = (0.13 + 0.2 * aSeed.z + 0.16 * comet) * uScale / -mv.z;
+        vCol *= min(1.0, size / 1.6);
+        gl_PointSize = clamp(size, 1.6, 20.0);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      uniform float uOn;
+      varying vec3 vCol;
+      void main() {
+        float r = length(gl_PointCoord - 0.5) * 2.0;
+        gl_FragColor = vec4(vCol * exp(-r * r * 4.0) * smoothstep(1.0, 0.7, r) * uOn, 1.0);
+      }`,
+  });
+
 const OPEN = `
   uniform float uOpen[${branches.length}];
   attribute float aHome;
@@ -339,6 +415,52 @@ function buildSmoke(wide: boolean) {
     spots.push({ at: [x, y, z], size: reach * (wide ? 0.24 + rand() * 0.22 : 0.14 + rand() * 0.12), col: tint[i % 3] });
   }
   return puffs(spots, 6);
+}
+
+function pointCloud(pos: number[], extra: Record<string, [number[], number]>) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3));
+  for (const [name, [data, size]] of Object.entries(extra)) g.setAttribute(name, new THREE.BufferAttribute(new Float32Array(data), size));
+  return g;
+}
+
+function buildSparkles(tips: THREE.Vector3[], n: number) {
+  const rand = mulberry32(1313);
+  const pos: number[] = [];
+  const seed: number[] = [];
+  const col: number[] = [];
+  const gauss = () => rand() + rand() + rand() - 1.5;
+  for (let i = 0; i < n; i++) {
+    const t = tips[Math.floor(rand() * tips.length)];
+    const wide = rand() < 0.3 ? 4.6 : 1.7;
+    pos.push(t.x + gauss() * wide, t.y + gauss() * wide, t.z + gauss() * wide);
+    const bloom = rand() < 0.09;
+    seed.push(rand(), rand(), rand(), bloom ? 0.8 + rand() * 0.2 : rand() * 0.72);
+    const list = bloom ? BLOOMS : BLUES;
+    col.push(...list[Math.floor(rand() * list.length)].toArray());
+  }
+  return pointCloud(pos, { aSeed: [seed, 4], aCol: [col, 3] });
+}
+
+function buildStreams(n: number) {
+  const rand = mulberry32(99);
+  const orbits = [
+    [27, 0.16, 0.1, 0.035],
+    [33, -0.1, -0.24, -0.026],
+    [22, 0.34, -0.12, 0.045],
+    [30, 1.15, 0.3, 0.022],
+    [25, 1.35, -0.5, -0.03],
+  ];
+  const tints = ["#35e893", "#ffc766", "#4fd8ff"].map((c) => new THREE.Color(c));
+  const orbit: number[] = [];
+  const seed: number[] = [];
+  const col: number[] = [];
+  for (let i = 0; i < n; i++) {
+    orbit.push(...orbits[i % orbits.length]);
+    seed.push(rand(), rand(), rand(), rand());
+    col.push(...tints[rand() < 0.55 ? 0 : rand() < 0.6 ? 1 : 2].toArray());
+  }
+  return pointCloud(new Array(n * 3).fill(0), { aOrbit: [orbit, 4], aSeed: [seed, 4], aCol: [col, 3] });
 }
 
 const screen = new THREE.PlaneGeometry(2, 2);
