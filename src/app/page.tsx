@@ -53,7 +53,11 @@ export default function Home() {
             GitHub
           </a>
         </div>
-        <p className="fine">&copy; {new Date().getFullYear()} Zerogrove</p>
+        <p className="fine">
+          Inspired by Yggdrasil, the Norse world tree, and the ending of Loki season 2.
+          <br />
+          &copy; {new Date().getFullYear()} Zerogrove
+        </p>
       </section>
 
       <div aria-hidden="true" style={{ height: `${STATIONS.length * 100}svh` }} />
