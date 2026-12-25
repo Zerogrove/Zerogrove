@@ -117,6 +117,7 @@ export default function World() {
 function Inside({ slug }: { slug: string }) {
   const { gl, scene, camera, size } = useThree();
   const wide = size.width > size.height;
+  const accent = useMemo(() => (branches.find((b) => b.slug === slug) ?? branches[0]).accent, [slug]);
   const group = useRef<THREE.Group>(null);
   const drift = useMemo(() => buildDrift(accent), [accent]);
   const driftMat = useMemo(() => ribbonMaterial("rope", 1.1, 18, 62), []);
@@ -182,6 +183,7 @@ function Inside({ slug }: { slug: string }) {
     feed(driftMat, state);
     driftMat.uniforms.uReveal.value = 1000;
     driftMat.uniforms.uFinale.value = 0.3;
+    driftMat.uniforms.uWarm.value.copy(accent);
     if (cloud) {
       const m = cloud.material as THREE.ShaderMaterial;
       clock.current = stage.worldIn < 0.98 ? 0 : clock.current + (live.reduced ? 0 : Math.min(dt, 0.05));
