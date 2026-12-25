@@ -7,6 +7,7 @@ import { mulberry32 } from "@/lib/rng";
 import { branches, buildRopes, buildThreads, buildTrail, buildTunnel, detail, legs, runeTexture } from "./tree";
 import { coreMaterial, dustMaterial, glowMaterial, orbMaterial, ribbonMaterial, runeMaterial, skyMaterial, sparkMaterial, trailMaterial } from "./materials";
 import { awake, flight, flown, moveLight } from "./journey";
+import { jumpTo } from "@/lib/steps";
 import { stage } from "./Rig";
 
 const smooth = THREE.MathUtils.smoothstep;
@@ -14,6 +15,67 @@ const quad = new THREE.PlaneGeometry(1, 1);
 const ending = (p: number) => smooth(p, FINALE[0], FINALE[1]);
 const overview = (p: number) => Math.max(1 - smooth(p, at(0.3), at(1.15)), ending(p));
 const spot = new THREE.Vector3();
+
+function nearest(x: number, y: number, state: Pick<RootState, "camera" | "size">) {
+  const { camera, size } = state;
+  const unit = size.height / (2 * Math.tan(((camera as THREE.PerspectiveCamera).fov * Math.PI) / 360));
+  let best = -1;
+  let score = 1;
+  branches.forEach((b, i) => {
+    const px = unit / camera.position.distanceTo(b.orb);
+    spot.copy(b.orb).project(camera);
+    if (spot.z > 1) return;
+    const away = Math.hypot((spot.x * 0.5 + 0.5) * size.width - x, (0.5 - spot.y * 0.5) * size.height - y);
+    const k = away / Math.max(36, px * (1.25 + 4.75 * live.vista));
+    if (k < score) {
+      score = k;
+      best = i;
+    }
+  });
+  return best;
+}
+
+function flyTo(slug: string) {
+  const station = stationOf(slug);
+  Object.assign(flight, { on: true, fresh: true, u: 0, k: 0, from: live.p });
+  jumpTo(station);
+  live.scrollHome = STATIONS[station];
+}
+
+function Pick({ onEnter }: { onEnter: (slug: string) => void }) {
+  const get = useThree((s) => s.get);
+  const mouse = useRef({ x: 0, y: 0, on: false });
+  useEffect(() => {
+    const free = () => stage.tree && live.ready && !live.focus && !flight.on;
+    const control = (e: Event) => e.target instanceof Element && e.target.closest("a, button") !== null;
+    const move = (e: PointerEvent) => {
+      mouse.current = { x: e.clientX, y: e.clientY, on: e.pointerType === "mouse" && !control(e) };
+    };
+    const click = (e: MouseEvent) => {
+      if (!free() || control(e)) return;
+      const i = nearest(e.clientX, e.clientY, get());
+      if (i < 0) return;
+      if (live.p > STOPS[i].from - at(0.4) && live.p < STOPS[i].to + at(0.3)) onEnter(branches[i].slug);
+      else flyTo(branches[i].slug);
+    };
+    window.addEventListener("pointermove", move, { passive: true });
+    window.addEventListener("click", click);
+    return () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("click", click);
+      document.body.style.cursor = "";
+      live.hover = -1;
+    };
+  }, [get, onEnter]);
+  useFrame((state) => {
+    const m = mouse.current;
+    const i = m.on && stage.tree && !live.focus && !flight.on ? nearest(m.x, m.y, state) : -1;
+    const cursor = i < 0 ? "" : "pointer";
+    if (document.body.style.cursor !== cursor) document.body.style.cursor = cursor;
+    live.hover = i;
+  });
+  return null;
+}
 
 function useDispose(...items: { dispose: () => void }[]) {
   useEffect(() => () => items.forEach((i) => i.dispose()), items);
@@ -121,6 +183,7 @@ export default function Tree({ onEnter }: { onEnter: (slug: string) => void }) {
 
   return (
     <group ref={group}>
+      <Pick onEnter={onEnter} />
       <mesh geometry={ropeGeo} material={rope} frustumCulled={false} />
       <mesh ref={threadRef} geometry={threadGeo} material={thread} frustumCulled={false} renderOrder={1} />
       <mesh ref={trailRef} geometry={trailGeos[0]} material={trail} frustumCulled={false} renderOrder={3} />
