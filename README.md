@@ -52,6 +52,8 @@ Free tools for the BDFD community. A collection of free, open source web tools a
 
 This repository is the Zerogrove website. It is one world tree, and every project above is a branch growing off it. You follow a single light up the trunk and out along each branch, and each branch opens into the project that grows there.
 
+The tree is inspired by Yggdrasil, the world tree of Norse mythology, and by the tree at the end of Loki season 2. It is a nod to both, and is not affiliated with Marvel or Disney.
+
 ## Find us
 
 - GitHub: [github.com/Zerogrove](https://github.com/Zerogrove)
