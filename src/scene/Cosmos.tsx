@@ -131,6 +131,123 @@ const skyMaterial = (map: THREE.Texture) =>
       }`,
   });
 
+const puffMaterial = (map: THREE.Texture, dark: boolean) =>
+  new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: dark ? THREE.NormalBlending : THREE.AdditiveBlending,
+    uniforms: uniforms(map),
+    vertexShader: `
+      attribute vec4 aSpot;
+      attribute vec4 aSeed;
+      attribute vec3 aCol;
+      uniform float uTime;
+      varying vec2 vUv;
+      varying vec4 vSeed;
+      varying vec3 vCol;
+      varying vec2 vIn;
+      varying float vNear;
+      void main() {
+        vUv = uv - 0.5;
+        vSeed = aSeed;
+        vCol = aCol;
+        vec3 p = aSpot.xyz;
+        p.x += sin(uTime * 0.07 + aSeed.x * 20.0) * aSpot.w * 0.09;
+        p.y += cos(uTime * 0.05 + aSeed.y * 20.0) * aSpot.w * 0.06;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        vec4 mid = modelViewMatrix * vec4(0.0, 6.0, 0.0, 1.0);
+        vIn = normalize(mid.xy / -mid.z - mv.xy / -mv.z + 1e-4);
+        vNear = smoothstep(3.0, 16.0, -mv.z);
+        mv.xy += position.xy * aSpot.w * vec2(1.0 + aSeed.z * 0.6, 1.0);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      uniform sampler2D uMap;
+      uniform float uTime;
+      uniform float uOn;
+      varying vec2 vUv;
+      varying vec4 vSeed;
+      varying vec3 vCol;
+      varying vec2 vIn;
+      varying float vNear;
+      void main() {
+        float r = length(vUv) * 2.0;
+        vec2 at = vUv * 0.42 + vSeed.xy;
+        vec2 warp = texture2D(uMap, at * 0.7 + uTime * 0.004).rg - 0.5;
+        vec2 n = texture2D(uMap, at + warp * 0.3 - uTime * 0.003).rg;
+        float g = texture2D(uMap, at * 3.1 + warp * 0.5).g;
+        ${
+          dark
+            ? `float body = n.r * 0.7 + g * 0.3 + (1.0 - r) * 0.55 - 0.45;
+        float a = smoothstep(0.02, 0.3, body) * smoothstep(1.0, 0.72, r);
+        float edge = smoothstep(0.34, 0.06, body) * (0.35 + 0.65 * max(0.0, dot(normalize(vUv + 1e-4), vIn)));
+        vec3 col = mix(vec3(0.0015, 0.008, 0.008), vCol, edge * (0.25 + 0.75 * g));
+        gl_FragColor = vec4(col, a * uOn * vNear * 0.95);`
+            : `float a = smoothstep(0.3, 0.85, n.r * 0.65 + g * 0.35) * pow(max(0.0, 1.0 - r), 1.4);
+        gl_FragColor = vec4(vCol * a * uOn * vNear, 1.0);`
+        }
+      }`,
+  });
+
+function puffs(spots: Spot[], seed: number) {
+  const rand = mulberry32(seed);
+  const base = new THREE.PlaneGeometry(1, 1);
+  const g = new THREE.InstancedBufferGeometry();
+  g.index = base.index;
+  g.setAttribute("position", base.attributes.position);
+  g.setAttribute("uv", base.attributes.uv);
+  g.setAttribute("aSpot", new THREE.InstancedBufferAttribute(new Float32Array(spots.flatMap((s) => [...s.at, s.size])), 4));
+  g.setAttribute("aSeed", new THREE.InstancedBufferAttribute(new Float32Array(spots.flatMap(() => [rand(), rand(), rand(), rand()])), 4));
+  g.setAttribute("aCol", new THREE.InstancedBufferAttribute(new Float32Array(spots.flatMap((s) => s.col.toArray())), 3));
+  if (spots[0].home !== undefined) g.setAttribute("aHome", new THREE.InstancedBufferAttribute(new Float32Array(spots.map((s) => s.home ?? -1)), 1));
+  g.instanceCount = spots.length;
+  return g;
+}
+
+const BLUES = ["#2f7bff", "#38c6ff", "#6f5bff", "#2fe0b4", "#b79bff"].map((c) => new THREE.Color(c));
+const BLOOMS = ["#ffc4ee", "#d8c2ff", "#c4f6ff", "#ffe2a8"].map((c) => new THREE.Color(c));
+
+function buildMist() {
+  const rand = mulberry32(31);
+  const spots: Spot[] = [];
+  for (let i = 0; i < 64; i++) {
+    const a = rand() * Math.PI * 2;
+    const r = Math.sqrt(rand());
+    spots.push({
+      at: [Math.cos(a) * r * 29, 17 + Math.sin(a) * r * 14, (rand() - 0.5) * 22],
+      size: 9 + rand() * 13,
+      col: BLUES[Math.floor(rand() * BLUES.length)].clone().multiplyScalar(0.2 + rand() * 0.22),
+    });
+  }
+  branches.forEach((b) => {
+    for (let i = 0; i < 3; i++) {
+      const p = b.orb.clone().addScaledVector(b.out, i * 3.4);
+      spots.push({ at: [p.x + (rand() - 0.5) * 4, p.y + (rand() - 0.5) * 4, p.z + (rand() - 0.5) * 5], size: 11 + rand() * 6, col: b.accent.clone().multiplyScalar(0.34) });
+    }
+  });
+  return puffs(spots, 5);
+}
+
+function buildSmoke(wide: boolean) {
+  const rand = mulberry32(wide ? 77 : 78);
+  const tint = ["#0b4a44", "#0c3b5c", "#0d5a38"].map((c) => new THREE.Color(c));
+  const spots: Spot[] = [];
+  const eye = wide ? 74 : 120;
+  const half = wide ? 0.68 : 0.22;
+  const n = wide ? 26 : 20;
+  for (let i = 0; i < n; i++) {
+    const z = wide ? 6 + (i / n) * 44 : 8 + (i / n) * 78;
+    const reach = eye - z;
+    const side = i % 2 ? 1 : -1;
+    const high = rand();
+    const lift = high < 0.6 ? -0.95 + rand() * (wide ? 0.75 : 0.5) : (wide ? -0.1 : 0.35) + rand() * (wide ? 1.2 : 0.75);
+    const x = side * reach * half * (wide ? (lift > -0.45 ? 1.08 : 0.8) + rand() * 0.35 : 0.75 + rand() * 0.5);
+    const y = 5 + reach * 0.41 * lift;
+    spots.push({ at: [x, y, z], size: reach * (wide ? 0.24 + rand() * 0.22 : 0.14 + rand() * 0.12), col: tint[i % 3] });
+  }
+  return puffs(spots, 6);
+}
+
 const screen = new THREE.PlaneGeometry(2, 2);
 
 const layerMaterial = (front: boolean) =>
