@@ -198,6 +198,99 @@ em {
   box-shadow: 0 0 36px color-mix(in srgb, var(--gold) 50%, transparent);
 }
 
+.team {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 28px;
+  margin-top: 20px;
+}
+
+.team a {
+  display: inline-block;
+  padding: 6px 0;
+  color: var(--soft);
+  text-decoration: none;
+  transition: color 0.2s;
+}
+
+.team a:hover {
+  color: var(--gold);
+}
+
+.team strong {
+  color: var(--fg);
+  margin-right: 0.35em;
+}
+
+.beat--low .actions {
+  margin-top: 16px;
+}
+
+.fine {
+  margin-top: 18px;
+  font-size: 13px;
+  color: var(--soft);
+}
+
+[data-world] {
+  --gold: var(--accent);
+}
+
+[data-world]::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(transparent 52%, rgba(2, 5, 3, 0.86) 86%);
+}
+
+.back {
+  position: fixed;
+  z-index: 2;
+  top: clamp(14px, 3vw, 32px);
+  left: var(--edge);
+  padding: 10px 0;
+  color: var(--fg);
+  text-decoration: none;
+}
+
+.back:hover {
+  color: var(--accent);
+}
+
+.room {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  text-align: center;
+  padding: 90px var(--edge) clamp(36px, 8svh, 84px);
+}
+
+.links {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 30px;
+  margin-top: 28px;
+}
+
+.links a:not(.btn) {
+  display: inline-block;
+  padding: 11px 0;
+  text-underline-offset: 6px;
+  text-decoration-color: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.links a:not(.btn):hover {
+  color: var(--accent);
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
