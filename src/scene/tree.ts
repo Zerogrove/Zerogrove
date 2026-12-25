@@ -1,0 +1,299 @@
+import * as THREE from "three";
+import { mulberry32 } from "@/lib/rng";
+import { projects } from "@/lib/projects";
+
+const UP = new THREE.Vector3(0, 1, 0);
+const MINT = new THREE.Color("#35e893");
+const DEEP = new THREE.Color("#1fae7a");
+const GOLD = new THREE.Color("#ffcf66");
+const TONED = new THREE.Color(0, 0, 0);
+
+type Rand = () => number;
+
+export interface Branch {
+  slug: string;
+  accent: THREE.Color;
+  orb: THREE.Vector3;
+  curve: THREE.CatmullRomCurve3;
+  out: THREE.Vector3;
+}
+
+const spine = (y: number) => new THREE.Vector3(Math.sin(y * 0.24) * 0.5, y, Math.cos(y * 0.19) * 0.4 - 0.4);
+
+const trunkRadius = (y: number) => 1.2 + 1.5 * Math.exp(-((y / 2.6) ** 2)) + 0.035 * Math.max(0, -y - 4) ** 2;
+
+export function place(i: number, n: number) {
+  const f = n === 1 ? 0.12 : i / (n - 1);
+  const angle = (0.5 - f) * 2.42;
+  const far = n > 7 && i % 2 === 1 ? 6.5 : 0;
+  const reach = 17.5 + 4.5 * Math.cos(angle) + far;
+  return new THREE.Vector3(Math.sin(angle) * reach, 4.2 + Math.cos(angle) * reach, 6 * Math.abs(Math.sin(angle)) + (i % 2 ? -2.5 : 1));
+}
+
+export const branches: Branch[] = projects.map((p, i) => {
+  const orb = place(i, projects.length);
+  const root = spine(4.4);
+  const span = orb.clone().sub(root);
+  const bow = (s: number, lift: number) => root.clone().addScaledVector(span, s).add(new THREE.Vector3(-span.x * 0.06, lift, 0));
+  const curve = new THREE.CatmullRomCurve3([spine(3.2), root, bow(0.3, Math.abs(span.x) * 0.055), bow(0.66, Math.abs(span.x) * 0.075), orb.clone()], false, "centripetal");
+  return { slug: p.slug, accent: new THREE.Color(p.accent), orb, curve, out: span.normalize() };
+});
+
+const openFront = (a: number, gap: number) => {
+  let t = a % (Math.PI * 2);
+  if (t > Math.PI) t -= Math.PI * 2;
+  if (t < -Math.PI) t += Math.PI * 2;
+  const s = t < 0 ? -1 : 1;
+  return s * (gap + (Math.PI - gap) * (Math.abs(t) / Math.PI));
+};
+
+interface Strand {
+  pts: THREE.Vector3[];
+  rad: number[];
+  heartAt: number;
+  offset?: number;
+  a: THREE.Color;
+  b: THREE.Color;
+  seed: number;
+  segments: number;
+}
+
+function frame(tangent: THREE.Vector3) {
+  const n = new THREE.Vector3().crossVectors(tangent, UP);
+  if (n.lengthSq() < 1e-3) n.set(1, 0, 0);
+  n.normalize();
+  return { n, b: new THREE.Vector3().crossVectors(n, tangent).normalize() };
+}
+
+function rootAndTrunk(rand: Rand, weave: number, a0: number, shell: number, r0: number) {
+  const pts: THREE.Vector3[] = [];
+  const rad: number[] = [];
+  const far = 9 + rand() ** 1.8 * 30;
+  const curl = (rand() - 0.5) * 1.7;
+  const dip = rand() * 1.4;
+  const phase = rand() * 6.28;
+  const sink = (phase * 7.31 + dip * 3.7) % 1;
+  const drop = 5 + dip + sink ** 1.4 * 21;
+  const reach = far * (1 - 0.6 * sink);
+  for (let k = 0; k < 9; k++) {
+    const f = k / 9;
+    const r = 1.8 + reach * (1 - f) ** 1.5;
+    const a = a0 - weave * 1.4 + (1 - f) * curl + Math.sin(f * 7 + phase) * 0.09 + Math.sin(f * 11 + phase * 2) * 0.24 * (1 - f);
+    pts.push(new THREE.Vector3(Math.sin(a) * r, -6.4 - drop * (1 - f) ** 1.25 + Math.sin(f * 10 + phase) * 1.3 * (1 - f), Math.cos(a) * r));
+    rad.push(r0 * (0.08 + 1.05 * f ** 0.8));
+  }
+  for (let k = 0; k <= 10; k++) {
+    const y = -6 + k * 0.92;
+    const c = spine(y);
+    const r = trunkRadius(y) * shell;
+    const a = openFront(a0 + weave * Math.sign(y) * Math.max(0, Math.abs(y) - 1.9) * 0.34, 0.8 * Math.exp(-((y / 2.2) ** 2)));
+    pts.push(new THREE.Vector3(c.x + Math.sin(a) * r, y, c.z + Math.cos(a) * r));
+    rad.push(r0 * (1.1 - 0.28 * Math.exp(-((y / 2.4) ** 2))));
+  }
+  return { pts, rad };
+}
+
+const HEART_AT = 9 + 6.5;
+
+function limb(list: Strand[], rand: Rand, from: THREE.Vector3, dir: THREE.Vector3, length: number, r0: number, depth: number, a: THREE.Color, b: THREE.Color, offset: number, pull: number) {
+  const steps = 7;
+  const d = dir.clone().normalize();
+  const { n, b: up } = frame(d);
+  const turn = (rand() < 0.5 ? -1 : 1) * (0.1 + rand() * 0.22);
+  const roll = (rand() - 0.5) * 0.25;
+  const p = from.clone();
+  const pts = [p.clone()];
+  const rad = [r0];
+  const dirs = [d.clone()];
+  for (let k = 1; k <= steps; k++) {
+    d.addScaledVector(n, turn + (rand() - 0.5) * 0.2)
+      .addScaledVector(up, roll + (rand() - 0.5) * 0.16);
+    d.y += pull;
+    d.normalize();
+    p.addScaledVector(d, length / steps);
+    for (const br of branches) {
+      const gap = p.distanceTo(br.orb);
+      if (gap < 3) p.addScaledVector(p.clone().sub(br.orb).normalize(), 3 - gap);
+    }
+    pts.push(p.clone());
+    dirs.push(d.clone());
+    rad.push(r0 * (1 - k / steps) ** 0.8 + 0.006);
+  }
+  list.push({ pts, rad, heartAt: 0, offset, a, b, seed: rand(), segments: Math.round(14 + length * 2.4) });
+  if (depth > 0) {
+    const kids = 2 + Math.floor(rand() * 2);
+    for (let k = 0; k < kids; k++) {
+      const i = 2 + Math.floor(rand() * 3);
+      const side = frame(dirs[i]);
+      const fork = dirs[i]
+        .clone()
+        .addScaledVector(side.n, (k % 2 ? -1 : 1) * (0.45 + rand() * 0.4))
+        .addScaledVector(side.b, (rand() - 0.4) * 0.7);
+      limb(list, rand, pts[i], fork, length * (0.42 + rand() * 0.25), rad[i] * 0.7, depth - 1, a, b, offset + (length * i) / steps, pull);
+    }
+  }
+}
+
+export function buildRopes() {
+  const rand = mulberry32(2077);
+  const list: Strand[] = [];
+  const per = Math.max(7, Math.min(13, Math.round(62 / branches.length)));
+
+  branches.forEach((br) => {
+    const tint = MINT.clone().lerp(br.accent, 0.92);
+    const spin = rand() * 6.28;
+    for (let i = 0; i < per; i++) {
+      const weave = i % 2 ? 1 : -1;
+      const r0 = 0.17 + rand() ** 1.6 * 0.15;
+      const { pts, rad } = rootAndTrunk(rand, weave, rand() * Math.PI * 2, i % 3 === 0 ? 0.7 : 0.94 + rand() * 0.14, r0);
+      const a1 = spin + (i / per) * Math.PI * 2;
+      const shell = 0.8 + rand() * 0.35;
+      for (let k = 1; k <= 13; k++) {
+        const s = 1 - (1 - k / 13) ** 1.5;
+        const c = br.curve.getPointAt(s);
+        const { n, b } = frame(br.curve.getTangentAt(s));
+        const cage = Math.exp(-(((s - 1) / 0.1) ** 2));
+        const r = (0.95 - 0.5 * s) * shell + cage * 1.18;
+        const a = Math.atan2(b.z, n.z) + openFront(a1 + weave * Math.min(s, 0.8) * 6.5, cage * 0.85);
+        pts.push(c.addScaledVector(n, Math.cos(a) * r).addScaledVector(b, Math.sin(a) * r));
+        rad.push(r0 * (0.95 - 0.42 * s));
+        if (i % 2 === 0 && (k === 5 || k === 8)) {
+          const away = pts[pts.length - 1].clone().sub(br.curve.getPointAt(s)).normalize();
+          const dir = br.curve.getTangentAt(s).multiplyScalar(0.8).addScaledVector(away, 0.75);
+          limb(list, rand, pts[pts.length - 1].clone(), dir, 3.5 + rand() * 5, r0 * 0.42, 1, MINT.clone().lerp(tint, s), tint, 6 + s * 20, 0.05);
+        }
+      }
+      const tip = br.curve.getTangentAt(1);
+      const ring = pts[pts.length - 1].clone().sub(br.orb);
+      pts.push(br.orb.clone().addScaledVector(ring, 0.86).addScaledVector(tip, 0.95));
+      pts.push(br.orb.clone().addScaledVector(ring, 0.6).addScaledVector(tip, 1.9));
+      rad.push(r0 * 0.5, r0 * 0.47);
+      const d = tip.clone().addScaledVector(ring.normalize(), 0.42 + rand() * 0.3);
+      const side = frame(d);
+      const bend = (rand() - 0.5) * 0.4;
+      const len = 6 + rand() * 9;
+      const p = pts[pts.length - 1].clone();
+      for (let k = 1; k <= 7; k++) {
+        d.addScaledVector(side.n, bend * 0.5 + (rand() - 0.5) * 0.2).normalize();
+        d.y += 0.07;
+        p.addScaledVector(d, len / 7);
+        pts.push(p.clone());
+        rad.push(r0 * 0.46 * (1 - k / 7) ** 0.85 + 0.006);
+        if (k === 2 || k === 4) {
+          const fork = d.clone().addScaledVector(side.n, (rand() < 0.5 ? -1 : 1) * (0.4 + rand() * 0.4)).addScaledVector(side.b, (rand() - 0.5) * 0.8);
+          limb(list, rand, p.clone(), fork, len * (0.45 + rand() * 0.35), rad[rad.length - 1] * 0.75, k === 2 ? 1 : 0, tint, tint, 28 + k, 0.05);
+        }
+      }
+      list.push({ pts, rad, heartAt: HEART_AT, a: rand() < 0.2 ? DEEP : MINT, b: i % 3 === 1 ? MINT : tint, seed: rand(), segments: 340 });
+    }
+  });
+
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2 + rand() * 0.4;
+    const from = spine(4.2).add(new THREE.Vector3(Math.sin(a) * 0.6, 0, Math.cos(a) * 0.6 - 0.4));
+    const tilt = 0.25 + rand() * 0.55;
+    limb(list, rand, from, new THREE.Vector3(Math.sin(a) * tilt, 1, Math.cos(a) * tilt - 0.3), 11 + rand() * 9, 0.15, 2, MINT, DEEP, 5, 0.03);
+  }
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2 + rand() * 0.3;
+    const r = 3.2 + rand() * 3;
+    limb(list, rand, new THREE.Vector3(Math.sin(a) * r * 0.75, -9.6 - (i % 3), Math.cos(a) * r * 0.75), new THREE.Vector3(Math.sin(a), -0.25 - (i % 4) * 0.4, Math.cos(a)), 8 + rand() * 11, 0.13, 1, DEEP, DEEP, 12, -0.004);
+  }
+  return ribbons(list);
+}
+
+function shuffle<T>(list: T[], rand: Rand) {
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+}
+
+const FLAT = [-1, 1];
+const SLIM = [-1, 0, 1];
+const ROUND = [-1, -0.72, 0, 0.72, 1];
+
+function ribbons(list: Strand[], round = true) {
+  const across = (s: Strand) => (!round ? FLAT : Math.max(...s.rad) < 0.09 ? SLIM : ROUND);
+  let total = 0;
+  let quads = 0;
+  for (const s of list) {
+    const n = across(s).length;
+    total += (s.segments + 1) * n;
+    quads += s.segments * (n - 1);
+  }
+  const position = new Float32Array(total * 3);
+  const tangent = new Float32Array(total * 3);
+  const tint = new Float32Array(total * 3);
+  const info = new Float32Array(total * 4);
+  const lay = new Float32Array(total);
+  const index = new Uint32Array(quads * 6);
+  const far: number[] = [];
+  let v = 0;
+  let q = 0;
+  const t = new THREE.Vector3();
+  const c = new THREE.Color();
+  for (const s of list) {
+    const m = s.segments;
+    const sides = across(s);
+    const n = sides.length;
+    const samples = new THREE.CatmullRomCurve3(s.pts, false, "centripetal").getPoints(m);
+    const dist = [0];
+    for (let i = 1; i <= m; i++) dist.push(dist[i - 1] + samples[i].distanceTo(samples[i - 1]));
+    const zero = dist[Math.round((s.heartAt / (s.pts.length - 1)) * m)] - (s.offset ?? 0);
+    const thick = Math.max(...s.rad);
+    const first = v;
+    for (let i = 0; i <= m; i++) {
+      t.copy(samples[Math.min(m, i + 1)]).sub(samples[Math.max(0, i - 1)]).normalize();
+      const x = (i / m) * (s.rad.length - 1);
+      const j = Math.min(s.rad.length - 2, Math.floor(x));
+      const r = s.rad[j] + (s.rad[j + 1] - s.rad[j]) * (x - j);
+      const d = dist[i] - zero;
+      c.copy(s.a).lerp(s.b, Math.min(1, Math.max(0, (d - 3) / 14)));
+      for (let k = 0; k < n; k++) {
+        samples[i].toArray(position, v * 3);
+        t.toArray(tangent, v * 3);
+        c.toArray(tint, v * 3);
+        info[v * 4] = sides[k];
+        info[v * 4 + 1] = d;
+        info[v * 4 + 2] = r;
+        info[v * 4 + 3] = s.seed;
+        lay[v] = 1 / Math.max(0.09, thick);
+        v++;
+      }
+    }
+    for (let i = 0; i < m; i++) {
+      for (let k = 0; k < n - 1; k++) {
+        const a = first + i * n + k;
+        index[q++] = a;
+        index[q++] = a + 1;
+        index[q++] = a + n;
+        index[q++] = a + 1;
+        index[q++] = a + n + 1;
+        index[q++] = a + n;
+      }
+    }
+    const cols = n === 5 ? [0, 2, 4] : sides.map((_, k) => k);
+    for (let i = 0; i < m; i += 3) {
+      const a = first + i * n;
+      const b = first + Math.min(m, i + 3) * n;
+      for (let k = 0; k < cols.length - 1; k++) far.push(a + cols[k], a + cols[k + 1], b + cols[k], a + cols[k + 1], b + cols[k + 1], b + cols[k]);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(position, 3));
+  g.setAttribute("aTangent", new THREE.BufferAttribute(tangent, 3));
+  g.setAttribute("aTint", new THREE.BufferAttribute(tint, 3));
+  g.setAttribute("aInfo", new THREE.BufferAttribute(info, 4));
+  g.setAttribute("aLay", new THREE.BufferAttribute(lay, 1));
+  g.userData.near = new THREE.BufferAttribute(index, 1);
+  g.userData.far = new THREE.BufferAttribute(new Uint32Array(far), 1);
+  g.setIndex(g.userData.near);
+  return g;
+}
+
+export const detail = (g: THREE.BufferGeometry, near: boolean) => {
+  const want = near ? g.userData.near : g.userData.far;
+  if (g.index !== want) g.setIndex(want);
+};
+
