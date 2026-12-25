@@ -461,3 +461,60 @@ export function buildTrail(curve: THREE.CatmullRomCurve3) {
   return g;
 }
 
+const RUNES: Record<string, number[][]> = {
+  Z: [[0.5, 0, 0.5, 1], [0.5, 0.52, 0.08, 0.96], [0.5, 0.52, 0.92, 0.96]],
+  E: [[0.1, 0, 0.1, 1], [0.9, 0, 0.9, 1], [0.1, 1, 0.5, 0.62], [0.5, 0.62, 0.9, 1]],
+  R: [[0.18, 0, 0.18, 1], [0.18, 1, 0.78, 0.76], [0.78, 0.76, 0.18, 0.5], [0.18, 0.5, 0.84, 0]],
+  O: [[0.5, 1, 0.9, 0.64], [0.5, 1, 0.1, 0.64], [0.9, 0.64, 0.14, 0], [0.1, 0.64, 0.86, 0]],
+  G: [[0.08, 0, 0.92, 1], [0.08, 1, 0.92, 0]],
+  F: [[0.24, 0, 0.24, 1], [0.24, 0.42, 0.86, 0.78], [0.24, 0.7, 0.86, 1.06]],
+  L: [[0.3, 0, 0.3, 1], [0.3, 1, 0.8, 0.68]],
+  I: [[0.5, 0, 0.5, 1]],
+  V: [[0.22, 0, 0.22, 1], [0.22, 1, 0.82, 0.77], [0.82, 0.77, 0.22, 0.52]],
+};
+
+const RING = ["ZEROGROVE", "z*f", "ZEROGROVE", "*feli*", "ZEROGROVE", "z*f"];
+
+export function runeTexture() {
+  const wide = (ch: string) => (ch === "i" ? 0.42 : ch === "*" ? 0.6 : ch === ch.toLowerCase() ? 0.58 : 1);
+  const gap = 0.32;
+  const total = RING.reduce((sum, part) => sum + gap + [...part].reduce((s, ch) => s + wide(ch), 0), 0);
+  const cell = 3072 / total;
+  const canvas = document.createElement("canvas");
+  canvas.width = 3072;
+  canvas.height = 128;
+  const c = canvas.getContext("2d")!;
+  c.strokeStyle = "#fff";
+  c.fillStyle = "#f00";
+  c.lineCap = "round";
+  let x = (gap * cell) / 2;
+  for (const part of RING) {
+    for (const ch of part) {
+      const w = wide(ch) * cell;
+      const m = x + w / 2;
+      if (ch === "*") {
+        c.beginPath();
+        c.moveTo(m, 78);
+        c.bezierCurveTo(m - 23, 62, m - 15, 45, m, 56);
+        c.bezierCurveTo(m + 15, 45, m + 23, 62, m, 78);
+        c.fill();
+      } else {
+        const small = ch !== ch.toUpperCase();
+        const tall = small ? 42 : 84;
+        const pad = small ? 8 : 20;
+        c.lineWidth = small ? 4.5 : 6.5;
+        for (const [x0, y0, x1, y1] of RUNES[ch.toUpperCase()]) {
+          c.beginPath();
+          c.moveTo(x + pad + x0 * (w - pad * 2), 64 + tall / 2 - y0 * tall);
+          c.lineTo(x + pad + x1 * (w - pad * 2), 64 + tall / 2 - y1 * tall);
+          c.stroke();
+        }
+      }
+      x += w;
+    }
+    x += gap * cell;
+  }
+  const t = new THREE.CanvasTexture(canvas);
+  t.anisotropy = 8;
+  return t;
+}
