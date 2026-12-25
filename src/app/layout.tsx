@@ -1,17 +1,15 @@
 import type { Metadata, Viewport } from "next";
 import { Instrument_Serif, Space_Grotesk } from "next/font/google";
-import TreeBackdrop from "@/components/TreeBackdrop";
-import ScrollSync from "@/components/ScrollSync";
-import Hud from "@/components/Hud";
+import Stage from "@/components/Stage";
 import { projects } from "@/lib/projects";
+import { embed, LOGO, SITE } from "@/lib/site";
 import "./globals.css";
 
 const body = Space_Grotesk({ subsets: ["latin"], variable: "--f-body" });
 const serif = Instrument_Serif({ subsets: ["latin"], weight: "400", style: ["normal", "italic"], variable: "--f-serif" });
 
-const SITE = "https://zerogrove.com";
 const DESCRIPTION =
-  "Zerogrove is a small team building Discord bots, apps and tools it actually wants to use: Track Birthdays, scrobbler, BDTools, ZBR and zOS.";
+  "Zerogrove is an independent company making bots, apps and tools built to be used. Every project is a branch of the same tree.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE),
@@ -22,18 +20,21 @@ export const metadata: Metadata = {
   description: DESCRIPTION,
   applicationName: "Zerogrove",
   alternates: { canonical: "./" },
-  robots: { index: true, follow: true },
-  openGraph: {
-    type: "website",
-    siteName: "Zerogrove",
-    title: "Zerogrove",
-    description: DESCRIPTION,
-    url: SITE,
+  authors: [{ name: "Zerogrove", url: SITE }],
+  robots: { index: true, follow: true, "max-image-preview": "large" },
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "48x48" },
+      { url: "/favicon-48x48.png", sizes: "48x48", type: "image/png" },
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icon.svg", type: "image/svg+xml" },
+    ],
+    apple: "/apple-touch-icon.png",
   },
-  twitter: { card: "summary", title: "Zerogrove", description: DESCRIPTION },
+  ...embed("Zerogrove", DESCRIPTION),
 };
 
-export const viewport: Viewport = { themeColor: "#020a06", colorScheme: "dark" };
+export const viewport: Viewport = { themeColor: "#5fe0a0", colorScheme: "dark" };
 
 const jsonLd = {
   "@context": "https://schema.org",
@@ -42,10 +43,11 @@ const jsonLd = {
       "@type": "Organization",
       "@id": `${SITE}/#org`,
       name: "Zerogrove",
-      alternateName: "Zerogrove",
       url: SITE,
+      logo: LOGO.url,
       description: DESCRIPTION,
-      sameAs: ["https://github.com/itszubariel"],
+      sameAs: ["https://github.com/Zerogrove"],
+      founder: { "@type": "Person", "@id": "https://zubs.me/#person", name: "Zubariel", url: "https://zubs.me" },
     },
     {
       "@type": "WebSite",
@@ -71,9 +73,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`${body.variable} ${serif.variable}`}>
       <body suppressHydrationWarning>
-        <TreeBackdrop />
-        <ScrollSync />
-        <Hud />
+        <Stage />
         <main>{children}</main>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       </body>
