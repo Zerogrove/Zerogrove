@@ -58,6 +58,11 @@ export default function Tree({ onEnter }: { onEnter: (slug: string) => void }) {
     g.visible = stage.tree || !live.ready;
     const beatT = live.time % 2.3;
     live.beat = Math.exp(-(((beatT - 0.16) / 0.1) ** 2)) + 0.65 * Math.exp(-(((beatT - 0.46) / 0.13) ** 2));
+    if (live.ready && live.bloom < 500) {
+      const step = Math.min(dt, 0.05) * (live.p > 0.05 ? 7 : 1);
+      live.reveal = live.reduced ? 500 : live.reveal + step * (5 + live.reveal * 0.75);
+      if (live.reveal > 12) live.bloom = live.reduced ? 500 : live.bloom + step * (7 + live.bloom * 0.5);
+    }
     live.finale = flown(ending);
     live.vista = flown(overview);
     if (!g.visible) return;
