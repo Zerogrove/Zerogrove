@@ -202,6 +202,80 @@ export function buildRopes() {
   return ribbons(list);
 }
 
+export function buildCrown() {
+  const rand = mulberry32(909);
+  const list: Strand[] = [];
+  const TEAL = new THREE.Color("#1fb89a");
+  const BLUE = new THREE.Color("#2b63d8");
+  const n = 22;
+  for (let i = 0; i < n; i++) {
+    const a0 = (i / n) * Math.PI * 2 + (rand() - 0.5) * 0.2;
+    const weave = i % 2 ? 1 : -1;
+    const r0 = 0.26 + rand() * 0.2;
+    const { pts, rad } = rootAndTrunk(rand, weave * 0.7, a0, 1.3 + rand() * 0.45, r0);
+    const from = pts[pts.length - 1];
+    const a = Math.atan2(from.x, from.z);
+    const lean = 0.35 + rand() * 1.15;
+    const d = new THREE.Vector3(Math.sin(a) * 0.35, 1, Math.cos(a) * 0.35).normalize();
+    const goal = new THREE.Vector3(Math.sin(a) * lean, 0.62 + rand() * 0.5, Math.cos(a) * lean * 0.75).normalize();
+    const p = from.clone();
+    const len = 17 + rand() * 11;
+    for (let k = 1; k <= 9; k++) {
+      d.lerp(goal, 0.24).add(new THREE.Vector3((rand() - 0.5) * 0.34, (rand() - 0.5) * 0.24, (rand() - 0.5) * 0.34)).normalize();
+      p.addScaledVector(d, len / 9);
+      pts.push(p.clone());
+      rad.push(r0 * 0.9 * (1 - k / 9) ** 0.75 + 0.012);
+      if (k === 2 || k === 4 || k === 6) {
+        const side = frame(d);
+        const fork = d.clone().addScaledVector(side.n, (rand() < 0.5 ? -1 : 1) * (0.5 + rand() * 0.6)).addScaledVector(side.b, (rand() - 0.4) * 0.9);
+        limb(list, rand, p.clone(), fork, len * (0.34 + rand() * 0.2), rad[rad.length - 1] * 0.72, 1, TEAL, BLUE, 6 + k * 2, 0.02);
+      }
+    }
+    list.push({ pts, rad, heartAt: HEART_AT, a: i % 3 ? MINT : DEEP, b: BLUE, seed: rand(), segments: 170 });
+  }
+  const tips = list.flatMap((s) => s.pts.slice(Math.floor(s.pts.length * 0.55))).filter((p) => p.y > 7);
+  branches.forEach((b) => {
+    for (let k = 0; k < 40; k++) tips.push(b.orb.clone().addScaledVector(b.out, 1 + rand() * 9).add(new THREE.Vector3((rand() - 0.5) * 7, (rand() - 0.5) * 7, (rand() - 0.5) * 7)));
+  });
+  return { geometry: ribbons(list), tips };
+}
+
+export function buildThreads() {
+  const rand = mulberry32(88);
+  const list: Strand[] = [];
+  branches.forEach((br) => {
+    const tint = MINT.clone().lerp(br.accent, 0.7);
+    for (let i = 0; i < 16; i++) {
+      const weave = rand() < 0.5 ? 1 : -1;
+      const { pts, rad } = rootAndTrunk(rand, weave, rand() * 6.28, 1.12 + rand() * 0.16, 0.03);
+      const a1 = rand() * 6.28;
+      for (let k = 1; k <= 16; k++) {
+        const s = 1 - (1 - k / 16) ** 1.5;
+        const c = br.curve.getPointAt(s);
+        const { n, b } = frame(br.curve.getTangentAt(s));
+        const r = 1.25 - 0.45 * s + Math.exp(-(((s - 1) / 0.1) ** 2)) * 1.1;
+        const a = a1 + weave * s * 5;
+        pts.push(c.addScaledVector(n, Math.cos(a) * r).addScaledVector(b, Math.sin(a) * r));
+        rad.push(0.03);
+      }
+      const d = br.curve.getTangentAt(1).add(new THREE.Vector3((rand() - 0.5) * 0.9, 0.15 + rand() * 0.3, (rand() - 0.5) * 0.9)).normalize();
+      const side = frame(d);
+      const curl = (rand() - 0.5) * 0.45;
+      const p = pts[pts.length - 1].clone();
+      const len = 9 + rand() * 12;
+      for (let k = 1; k <= 6; k++) {
+        d.addScaledVector(side.n, curl).normalize();
+        p.addScaledVector(d, len / 6);
+        pts.push(p.clone());
+        rad.push(0.03 * (1 - k / 6) + 0.004);
+      }
+      list.push({ pts, rad, heartAt: HEART_AT, a: MINT, b: rand() < 0.25 ? GOLD : tint, seed: rand(), segments: 300 });
+    }
+  });
+  shuffle(list, rand);
+  return ribbons(list, false);
+}
+
 function shuffle<T>(list: T[], rand: Rand) {
   for (let i = list.length - 1; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1));
@@ -296,4 +370,50 @@ export const detail = (g: THREE.BufferGeometry, near: boolean) => {
   const want = near ? g.userData.near : g.userData.far;
   if (g.index !== want) g.setIndex(want);
 };
+
+export const legs = branches.map((b, i) => {
+  const along = (br: Branch, s: number) => {
+    const c = br.curve.getPointAt(s);
+    c.z += 1.5;
+    c.y += 0.5;
+    return c;
+  };
+  const pts: THREE.Vector3[] = [];
+  if (i === 0) {
+    pts.push(new THREE.Vector3(0, 0, 0.8), new THREE.Vector3(0.6, 1.4, 3), new THREE.Vector3(1.2, 3.6, 3));
+    pts.push(along(b, 0.26), along(b, 0.45), along(b, 0.64), along(b, 0.82));
+  } else {
+    const a = branches[i - 1];
+    pts.push(a.orb.clone(), along(a, 0.84), along(a, 0.62), along(a, 0.46).lerp(along(b, 0.46), 0.5), along(b, 0.62), along(b, 0.84));
+  }
+  pts.push(b.orb.clone());
+  return new THREE.CatmullRomCurve3(pts, false, "centripetal");
+});
+
+export function buildTrail(curve: THREE.CatmullRomCurve3) {
+  const n = 160;
+  const samples = curve.getSpacedPoints(n);
+  const position = new Float32Array((n + 1) * 6);
+  const tangent = new Float32Array((n + 1) * 6);
+  const info = new Float32Array((n + 1) * 4);
+  const index: number[] = [];
+  const t = new THREE.Vector3();
+  for (let i = 0; i <= n; i++) {
+    t.copy(samples[Math.min(n, i + 1)]).sub(samples[Math.max(0, i - 1)]).normalize();
+    for (let k = 0; k < 2; k++) {
+      const v = i * 2 + k;
+      samples[i].toArray(position, v * 3);
+      t.toArray(tangent, v * 3);
+      info[v * 2] = k * 2 - 1;
+      info[v * 2 + 1] = i / n;
+    }
+    if (i < n) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(position, 3));
+  g.setAttribute("aTangent", new THREE.BufferAttribute(tangent, 3));
+  g.setAttribute("aInfo", new THREE.BufferAttribute(info, 2));
+  g.setIndex(index);
+  return g;
+}
 
