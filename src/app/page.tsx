@@ -1,77 +1,62 @@
-import { projects } from "@/lib/projects";
-import { TL } from "@/lib/path";
+import { brief, projects } from "@/lib/projects";
+import { STATIONS } from "@/lib/story";
+import { team } from "@/lib/team";
 import { ProjectLink } from "@/components/ProjectLink";
 
 export default function Home() {
   return (
     <>
-      <div className="sr-only">
-      <section className="chapter chapter--hero" id="top">
-        <div className="card card--hero">
-          <p className="kicker">Zerogrove</p>
-          <h1 className="display">
-            From <em>zero</em>,<br />a grove.
-          </h1>
-          <p className="lede">
-            We build bots, apps and tools we actually want to use. Each one is a branch. Scroll to
-            watch the tree grow.
-          </p>
-          <p className="hint" aria-hidden="true">
-            scroll
-          </p>
-        </div>
+      <section className="beat beat--low" data-beat="hero">
+        <h1 className="display">
+          From zero, <em>a grove.</em>
+        </h1>
+        <p className="lede">Zerogrove makes bots, apps and tools built to be used. Follow the light through the tree.</p>
+        <span className="cue" aria-hidden="true" />
       </section>
 
-      {projects.map((p, i) => (
-        <section
-          key={p.slug}
-          id={p.slug}
-          className={`chapter ${i % 2 === 0 ? "chapter--left" : "chapter--right"}`}
-        >
-          <article className="card">
-            <p className="kicker">
-              <span className="num">0{i + 1}</span> {p.kicker}
-            </p>
-            <h2 className="title">{p.name}</h2>
-            <p className="tagline">{p.tagline}</p>
-            <p className="body">{p.description}</p>
-            <ul className="tech">
-              {p.tech.map((t) => (
-                <li key={t}>{t}</li>
-              ))}
-            </ul>
-            <div className="actions">
-              <ProjectLink slug={p.slug} className="btn btn--primary">
-                Explore {p.name}
-              </ProjectLink>
-              <a className="btn" href={p.url} target="_blank" rel="noopener noreferrer">
-                Visit site
-              </a>
-            </div>
-          </article>
+      <section className="beat beat--side" data-beat="heart">
+        <h2 className="title">Everything grows from here.</h2>
+        <p className="lede">This is the heart of the tree. Every branch runs back to it.</p>
+      </section>
+
+      {projects.map((p) => (
+        <section key={p.slug} className="beat beat--side" data-beat={p.slug}>
+          <p className="kicker" style={{ color: p.accent }}>
+            {p.kicker}
+          </p>
+          <h2 className={p.name.length > 9 ? "display display--sm" : "display"}>{p.name}</h2>
+          <p className="lede">{brief(p)}</p>
+          <div className="actions">
+            <ProjectLink slug={p.slug} className="btn btn--primary">
+              Go inside
+            </ProjectLink>
+          </div>
         </section>
       ))}
 
-      <section className="chapter chapter--end" id="about">
-        <div className="card card--hero">
-          <p className="kicker">The team</p>
-          <h2 className="display display--sm">
-            Small team, <em>growing grove</em>.
-          </h2>
-          <p className="lede">
-            Zerogrove is a small group of developers making things we wanted to exist. The team is
-            growing, and so is the tree.
-          </p>
-          <div className="actions actions--center">
-            <a className="btn btn--primary" href="https://github.com/itszubariel" target="_blank" rel="noopener noreferrer">
-              GitHub
-            </a>
-          </div>
-          <p className="fine">&copy; {new Date().getFullYear()} Zerogrove</p>
+      <section className="beat beat--low" data-beat="end">
+        <h2 className="display display--sm">
+          Many branches, <em>one grove.</em>
+        </h2>
+        <p className="lede">Zerogrove is an independent company. Every project is its own branch, and there is always room for another.</p>
+        <ul className="team" aria-label="The team">
+          {team.map((m) => (
+            <li key={m.name}>
+              <a href={m.url} target="_blank" rel="noopener noreferrer">
+                <strong>{m.name}</strong> {m.role}
+              </a>
+            </li>
+          ))}
+        </ul>
+        <div className="actions">
+          <a className="btn btn--primary" href="https://github.com/Zerogrove" target="_blank" rel="noopener noreferrer">
+            GitHub
+          </a>
         </div>
+        <p className="fine">&copy; {new Date().getFullYear()} Zerogrove</p>
       </section>
-      </div>
-      <div aria-hidden="true" style={{ height: `${(TL.screens + 1) * 100}svh` }} />
+
+      <div aria-hidden="true" style={{ height: `${STATIONS.length * 100}svh` }} />
     </>
   );
 }
