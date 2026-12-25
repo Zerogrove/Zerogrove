@@ -25,4 +25,5 @@ export const live = {
   reveal: 0,
   bloom: 0,
   level: 0,
+  lite: false,
 };
