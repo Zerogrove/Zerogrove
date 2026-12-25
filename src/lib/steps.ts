@@ -129,6 +129,64 @@ export function startSteps() {
     wake();
   };
 
+  const touchStart = (e: TouchEvent) => {
+    if (e.touches.length !== 1 || live.focus) {
+      touch = null;
+      return;
+    }
+    const [lo, hi] = bounds();
+    const t = e.touches[0];
+    touch = { id: t.identifier, y: t.clientY, base: cur, lo, hi, t: performance.now(), v: 0 };
+  };
+
+  const touchMove = (e: TouchEvent) => {
+    if (e.touches.length > 1) return;
+    if (e.cancelable) e.preventDefault();
+    if (!touch) return;
+    const now = performance.now();
+    const next = clamp(touch.base + (touch.y - e.touches[0].clientY) / (window.innerHeight * 1.6), touch.lo, touch.hi);
+    touch.v = touch.v * 0.5 + ((next - goal) / Math.max(0.008, (now - touch.t) / 1000)) * 0.5;
+    touch.t = now;
+    goal = next;
+    far = 0;
+    input = now;
+    wake();
+  };
+
+  const touchEnd = () => {
+    if (!touch) return;
+    const { base, lo, hi, v } = touch;
+    const moved = goal - base;
+    touch = null;
+    pace = 1.5;
+    if (Math.abs(moved) > 0.004) {
+      goal = clamp(goal + clamp(v * 0.05, -0.06, 0.06), lo, hi);
+      const near = Math.round(base);
+      from = Math.abs(base - near) < NEAR ? near : moved > 0 ? lo : hi;
+    }
+    input = performance.now();
+    wake();
+  };
+
+  const key = (e: KeyboardEvent) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || live.focus) return;
+    const onControl = e.target instanceof HTMLElement && e.target.closest("a, button");
+    const down = ["ArrowDown", "PageDown"].includes(e.key) || (e.key === " " && !e.shiftKey && !onControl);
+    const up = ["ArrowUp", "PageUp"].includes(e.key) || (e.key === " " && e.shiftKey && !onControl);
+    const edge = e.key === "Home" ? 0 : e.key === "End" ? LAST : null;
+    if (!down && !up && edge === null) return;
+    e.preventDefault();
+    if (e.repeat && (Math.abs(cur - goal) > NEAR || performance.now() - caught < 280)) return;
+    if (e.key.startsWith("Arrow")) {
+      const [lo, hi] = bounds();
+      const start = Math.sign(goal - cur) === (down ? 1 : -1) ? goal : cur;
+      travel(clamp(start + (down ? 0.15 : -0.15), lo, hi));
+      return;
+    }
+    const near = Math.abs(cur - Math.round(cur)) < 0.3 ? Math.round(cur) : null;
+    travel(edge ?? (down ? (near ?? Math.floor(cur)) + 1 : (near ?? Math.ceil(cur)) - 1));
+  };
+
   const scroll = () => {
     if (Math.abs(window.scrollY - written) < 2) return;
     cur = goal = where();
@@ -150,11 +208,21 @@ export function startSteps() {
   const quiet = { passive: true } as const;
   const active = { passive: false } as const;
   window.addEventListener("wheel", wheel, active);
+  window.addEventListener("touchstart", touchStart, quiet);
+  window.addEventListener("touchmove", touchMove, active);
+  window.addEventListener("touchend", touchEnd);
+  window.addEventListener("touchcancel", touchEnd);
+  window.addEventListener("keydown", key);
   window.addEventListener("scroll", scroll, quiet);
   window.addEventListener("resize", resize);
   return () => {
     cancelAnimationFrame(frame);
     window.removeEventListener("wheel", wheel);
+    window.removeEventListener("touchstart", touchStart);
+    window.removeEventListener("touchmove", touchMove);
+    window.removeEventListener("touchend", touchEnd);
+    window.removeEventListener("touchcancel", touchEnd);
+    window.removeEventListener("keydown", key);
     window.removeEventListener("scroll", scroll);
     window.removeEventListener("resize", resize);
   };
