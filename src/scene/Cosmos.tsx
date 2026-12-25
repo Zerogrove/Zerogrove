@@ -543,10 +543,6 @@ function Vista() {
     [plane, map, crown, crownMat, geos, mats, layers, targets],
   );
   useEffect(() => () => smoke.dispose(), [smoke]);
-  useEffect(() => {
-    const k = 540 / Math.max(540, Math.min(size.width, size.height));
-    for (const t of Object.values(targets)) t.setSize(Math.round(size.width * k), Math.round(size.height * k));
-  }, [size, targets]);
 
   useFrame((state, dt) => {
     const g = group.current;
@@ -591,7 +587,10 @@ function Vista() {
     const before = gl.getRenderTarget();
     const alpha = gl.getClearAlpha();
     gl.setClearAlpha(0);
+    const short = live.lite ? 400 : 540;
+    const shrink = short / Math.max(short, Math.min(size.width, size.height));
     for (const k of ["back", "front"] as const) {
+      targets[k].setSize(Math.round(size.width * shrink), Math.round(size.height * shrink));
       if (k === "front" && !grand) continue;
       gl.setRenderTarget(targets[k]);
       gl.clear();
