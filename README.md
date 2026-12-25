@@ -2,7 +2,7 @@
 
 **From zero, a grove.**
 
-Zerogrove is a small team building bots, apps and tools we actually want to use. Everything here started the same way, from nothing, and grew one project at a time. The team is small and growing, and so is the grove.
+Zerogrove is an independent company making bots, apps and tools built to be used. Everything here started the same way, from nothing, and grew one project at a time.
 
 ![Zerogrove](docs/hero.png)
 
@@ -10,13 +10,25 @@ Zerogrove is a small team building bots, apps and tools we actually want to use.
 
 ## About
 
-Every project we make begins at zero: an empty folder, a rough idea, a problem that annoyed us enough to fix. Then it gets built, used, and improved until it is something we are proud to ship. Do that enough times and you stop having a pile of projects and start having a grove.
+Every project begins at zero: an empty folder, a rough idea, a problem annoying enough to fix. Then it gets built, used, and improved until it is something worth shipping. Do that enough times and you stop having a pile of projects and start having a grove.
 
-That is what Zerogrove is. It is not one product, it is the home for all of them. A birthday app, a Discord bot, a set of tools for bot makers, a scripting language and an operating system might not look like they belong together, but they come from the same place and are built the same way: made to be used, kept simple on the surface, and built properly underneath.
+That is what Zerogrove is. It is not one product, it is the home for all of them. A scripting language, an operating system, a birthday app, a Discord bot and a set of tools for bot makers might not look like they belong together, but they come from the same place and are built the same way: made to be used, kept simple on the surface, and built properly underneath.
 
-We are a small team right now, and we are growing. New people, new projects and new branches are on the way.
+Each project stands on its own, with its own direction, its own pace and room for its own developers. Zerogrove is what they all grow from.
 
-## What we make
+## What grows here
+
+### ZBR
+
+Discord bots, written as plain files. ZBR is a scripting language for Discord bots, powered by a Rust runtime engine. You write commands as plain `.zbr` files using ZBR functions, with no boilerplate, no event handlers and no framework knowledge required. There is a full docs site and a dashboard to manage and test your bots in the browser.
+
+[Website](https://zbrlang.org) · [Dashboard](https://app.zbrlang.org) · [GitHub](https://github.com/zbrlang)
+
+### zOS
+
+An OS that draws every pixel itself. An operating system written in Rust with its own kernel, drivers, TCP/IP, TLS, window manager, package manager and a tiny browser.
+
+[Website](https://zosrs.com) · [GitHub](https://github.com/itszubariel/zOS)
 
 ### Track Birthdays
 
@@ -36,25 +48,13 @@ Free tools for the BDFD community. A collection of free, open source web tools a
 
 [Website](https://bdtools.xyz) · [Guides](https://guides.bdtools.xyz) · [GitHub](https://github.com/itszubariel/BDTools)
 
-### ZBR
-
-Discord bots, written as plain files. ZBR is a scripting language for Discord bots, powered by a Rust runtime engine. You write commands as plain `.zbr` files using ZBR functions, with no boilerplate, no event handlers and no framework knowledge required. There is a full docs site and a dashboard to manage and test your bots in the browser.
-
-[Website](https://zbrlang.org) · [Dashboard](https://app.zbrlang.org) · [GitHub](https://github.com/zbrlang)
-
-### zOS
-
-An OS that draws every pixel itself. An operating system written in Rust with its own kernel, drivers, TCP/IP, TLS, window manager, package manager and a tiny browser.
-
-[Website](https://zosrs.com) · [GitHub](https://github.com/itszubariel/zOS)
-
 ## The website
 
 This repository is the Zerogrove website. It is one world tree, and every project above is a branch growing off it. You follow a single light up the trunk and out along each branch, and each branch opens into the project that grows there.
 
 ## Find us
 
-- GitHub: [github.zubs.me](https://github.com/itszubariel)
+- GitHub: [github.com/Zerogrove](https://github.com/Zerogrove)
 - Website: [zerogrove.com](https://zerogrove.com)
 
 ---
