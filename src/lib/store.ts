@@ -1,32 +1,28 @@
-import { useSyncExternalStore } from "react";
+import { Color, Vector3 } from "three";
 
-export interface TreeState {
-  p: number;
-  focus: string | null;
-  reduced: boolean;
-}
-
-let state: TreeState = { p: 0, focus: null, reduced: false };
-const subs = new Set<() => void>();
-
-export const store = {
-  get: () => state,
-  set(patch: Partial<TreeState>) {
-    state = { ...state, ...patch };
-    subs.forEach((f) => f());
-  },
-  subscribe(f: () => void) {
-    subs.add(f);
-    return () => {
-      subs.delete(f);
-    };
-  },
+export const live = {
+  ready: false,
+  reduced: false,
+  focus: null as string | null,
+  scrollHome: 0,
+  scrollWorld: 0,
+  p: 0,
+  beatP: 0,
+  hover: -1,
+  wp: 0,
+  homeUi: 1,
+  worldUi: 1,
+  veil: 0,
+  veilColor: new Color("#8dffc0"),
+  light: new Vector3(),
+  lightOn: 0,
+  finale: 0,
+  vista: 1,
+  sway: 0,
+  time: 0,
+  beat: 0,
+  beatFront: 0,
+  reveal: 0,
+  bloom: 0,
+  level: 0,
 };
-
-export function useStore<T>(sel: (s: TreeState) => T): T {
-  return useSyncExternalStore(
-    store.subscribe,
-    () => sel(state),
-    () => sel(state),
-  );
-}
