@@ -331,3 +331,69 @@ export const sparkMaterial = () =>
       }`,
   });
 
+export const orbMaterial = (accent: THREE.Color, seed: number) =>
+  new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
+    uniforms: { uSize: { value: 5.4 }, uWake: { value: 0.15 }, uTime: { value: 0 }, uSeed: { value: seed }, uAccent: { value: accent }, uOn: { value: 1 } },
+    vertexShader: billboard,
+    fragmentShader: `
+      uniform float uWake;
+      uniform float uTime;
+      uniform float uSeed;
+      uniform float uOn;
+      uniform vec3 uAccent;
+      varying vec2 vUv;
+      ${NOISE}
+      void main() {
+        vec2 q = vUv * 2.7;
+        float r = length(q);
+        float edge = fwidth(r) * 1.5;
+        float disc = 1.0 - smoothstep(1.0 - edge, 1.0, r);
+        float z = sqrt(max(0.0, 1.0 - r * r));
+        vec3 col = vec3(0.0);
+        for (int i = 0; i < 3; i++) {
+          float f = float(i);
+          vec2 p = q * (1.15 + f * 0.75) / (0.75 + z * (0.5 + f * 0.28));
+          float a = uTime * (0.05 + 0.03 * f) + uSeed * 20.0 + f * 2.1;
+          p = mat2(cos(a), -sin(a), sin(a), cos(a)) * p;
+          float warp = noise(p * 1.7 + f * 7.0 + uTime * 0.06);
+          float n = noise(p * 2.4 + warp * 2.6 + uSeed * 50.0);
+          float vein = pow(1.0 - abs(2.0 * n - 1.0), 7.0);
+          col += mix(uAccent, vec3(1.0, 0.95, 0.85), 0.12 + 0.2 * f) * (vein * 0.55 + n * n * 0.14) * (1.0 - f * 0.22);
+          col += uAccent * pow(noise(p * 6.0 + f * 31.0 - uTime * 0.05), 3.0) * 0.4;
+        }
+        col *= disc * (0.25 + 0.95 * uWake) * (0.35 + 0.65 * z);
+        float fres = pow(1.0 - z, 3.4) * disc;
+        col += mix(uAccent, vec3(1.0), 0.35) * fres * (0.28 + 0.7 * uWake);
+        vec3 n3 = vec3(q, z);
+        float shine = pow(max(0.0, dot(n3, normalize(vec3(-0.5, 0.65, 0.75)))), 60.0) * disc;
+        col += vec3(0.9, 1.0, 0.95) * shine * 0.55;
+        col += uAccent * exp(-r * 3.4) * disc * uWake * 0.7;
+        col += uAccent * exp(-max(0.0, r - 1.0) * 2.8) * (1.0 - disc) * smoothstep(2.7, 1.5, r) * (0.07 + 0.3 * uWake);
+        gl_FragColor = vec4(col * uOn, disc * 0.9 * uOn);
+      }`,
+  });
+
+export const glowMaterial = (accent: THREE.Color) =>
+  new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    depthTest: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: { uSize: { value: 9 }, uAccent: { value: accent }, uOn: { value: 0 } },
+    vertexShader: billboard,
+    fragmentShader: `
+      uniform vec3 uAccent;
+      uniform float uOn;
+      varying vec2 vUv;
+      void main() {
+        float r = length(vUv);
+        float a = (exp(-r * r * 38.0) * 0.9 + exp(-r * 5.0) * 0.55) * smoothstep(1.0, 0.45, r);
+        gl_FragColor = vec4(mix(uAccent, vec3(1.0), exp(-r * r * 90.0) * 0.45) * a * uOn, 1.0);
+      }`,
+  });
+
