@@ -189,6 +189,71 @@ const puffMaterial = (map: THREE.Texture, dark: boolean) =>
       }`,
   });
 
+const OPEN = `
+  uniform float uOpen[${branches.length}];
+  attribute float aHome;
+  float openness() { return aHome < 0.0 ? 0.0 : uOpen[int(aHome + 0.5)]; }
+`;
+
+const hazeMaterial = (map: THREE.Texture) =>
+  new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: uniforms(map),
+    vertexShader: `
+      ${OPEN}
+      attribute vec4 aSpot;
+      attribute vec4 aSeed;
+      attribute vec3 aCol;
+      uniform float uTime;
+      uniform float uVista;
+      uniform float uBloom;
+      varying vec2 vUv;
+      varying vec4 vSeed;
+      varying vec3 vCol;
+      varying float vShow;
+      void main() {
+        float open = openness();
+        vUv = uv - 0.5;
+        vSeed = aSeed;
+        vCol = aCol;
+        vec3 p = aSpot.xyz;
+        float grown = smoothstep(0.0, 16.0, uBloom - length(p) + (aSeed.z - 0.5) * 9.0);
+        p *= mix(0.72, 1.0, grown);
+        p.x += sin(uTime * 0.13 + aSeed.x * 20.0) * 0.4 + (aSeed.x - 0.5) * open * 11.0;
+        p.y += cos(uTime * 0.1 + aSeed.y * 20.0) * 0.3 + (aSeed.y - 0.5) * open * 9.0;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        vShow = aHome < 0.0 ? smoothstep(0.15, 0.9, uVista) * smoothstep(16.0, 34.0, -mv.z) : (1.0 - open) * smoothstep(3.0, 14.0, -mv.z);
+        vShow *= grown;
+        mv.xy += position.xy * aSpot.w * mix(0.4, 1.0, grown) * (1.0 + open * 0.8) * step(0.01, vShow);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      uniform sampler2D uMap;
+      uniform float uTime;
+      uniform float uOn;
+      varying vec2 vUv;
+      varying vec4 vSeed;
+      varying vec3 vCol;
+      varying float vShow;
+      void main() {
+        float r = length(vUv) * 2.0;
+        vec2 at = vUv * 0.5 + vSeed.xy;
+        vec2 warp = texture2D(uMap, at * 0.8 + uTime * 0.006).rg - 0.5;
+        vec2 n = texture2D(uMap, at + warp * 0.35).rg;
+        vec2 g = texture2D(uMap, at * 3.4 + warp * 0.6 - uTime * 0.008).rg;
+        vec2 f = texture2D(uMap, at * 6.0 + warp * 1.4 + uTime * 0.01).rg;
+        float body = n.r * 0.55 + g.r * 0.33 + f.r * 0.12 + (1.0 - r) * 0.75 - 0.6;
+        float a = smoothstep(0.0, 0.62, body) * smoothstep(1.0, 0.25, r);
+        vec3 col = vCol * (0.3 + 0.8 * g.g + 0.3 * f.g);
+        float bloom = smoothstep(0.42, 0.98, f.r * 0.4 + g.r * 0.6);
+        col += mix(vec3(0.3, 0.42, 1.0), vec3(0.78, 0.55, 1.0), n.g) * bloom * 0.62;
+        gl_FragColor = vec4(col, a * 0.62 * vShow * uOn);
+      }`,
+  });
+
+type Spot = { at: number[]; size: number; col: THREE.Color; home?: number };
+
 function puffs(spots: Spot[], seed: number) {
   const rand = mulberry32(seed);
   const base = new THREE.PlaneGeometry(1, 1);
@@ -226,6 +291,34 @@ function buildMist() {
     }
   });
   return puffs(spots, 5);
+}
+
+const VIOLETS = ["#2b4be0", "#4a48e6", "#6a4cf0", "#2f78ee", "#8a62f5", "#9f7cff"].map((c) => new THREE.Color(c));
+
+function buildHaze(tips: THREE.Vector3[]) {
+  const rand = mulberry32(212);
+  const spots: Spot[] = [];
+  const shade = (y: number) => VIOLETS[Math.floor(rand() * VIOLETS.length)].clone().multiplyScalar(0.42 + 0.3 * rand() + 0.012 * Math.max(0, y - 10));
+  for (let i = 0; i < 54; i++) {
+    const a = Math.PI * (-0.06 + 1.12 * ((i + rand() * 0.8) / 54));
+    const r = 0.34 + 0.72 * Math.sqrt(((i * 7) % 54) / 54);
+    const y = 9 + Math.sin(a) * 19 * r;
+    spots.push({ at: [Math.cos(a) * 32 * r, y, (rand() - 0.42) * 15], size: 13 + rand() * 9, col: shade(y).lerp(new THREE.Color("#2fb8d8"), 0.5 * Math.exp(-(((Math.cos(a) * r) / 0.3) ** 2) - ((y - 11) / 6) ** 2)), home: -1 });
+  }
+  for (let i = 0; i < 22; i++) {
+    const t = tips[Math.floor(rand() * tips.length)];
+    spots.push({ at: [t.x * 0.95, Math.min(t.y, 30), t.z + 1.5], size: 9 + rand() * 7, col: shade(t.y).multiplyScalar(1.15), home: -1 });
+  }
+  branches.forEach((b, home) => {
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + rand();
+      const r = i === 0 ? 0 : 2 + rand() * 2.6;
+      const col = VIOLETS[Math.floor(rand() * 4)].clone().lerp(b.accent, i < 2 ? 0.45 : 0.14).multiplyScalar(0.55);
+      spots.push({ at: [b.orb.x + Math.cos(a) * r * 1.4, b.orb.y + Math.sin(a) * r * 0.8, b.orb.z + 1.6 + rand() * 1.8], size: 6.5 + rand() * 4.5, col, home });
+    }
+  });
+  spots.sort((a, b) => a.at[2] - b.at[2]);
+  return puffs(spots, 8);
 }
 
 function buildSmoke(wide: boolean) {
