@@ -1,18 +1,15 @@
 import type { useRouter } from "next/navigation";
-import { store } from "./store";
+import { live } from "./store";
 
 type Router = ReturnType<typeof useRouter>;
 
 export function goProject(router: Router, slug: string) {
-  if (store.get().focus === slug) return;
-  const onHome = window.location.pathname === "/";
-  if (onHome) sessionStorage.setItem("zg-y", String(window.scrollY));
-  store.set({ focus: slug });
-  const delay = store.get().reduced ? 0 : onHome ? 750 : 450;
-  window.setTimeout(() => router.push(`/projects/${slug}`), delay);
+  if (live.focus === slug) return;
+  const home = window.location.pathname === "/";
+  live.focus = slug;
+  window.setTimeout(() => router.push(`/projects/${slug}`), live.reduced || !live.ready ? 0 : home ? 850 : 400);
 }
 
 export function goHome(router: Router) {
-  store.set({ focus: null });
   router.push("/", { scroll: false });
 }
