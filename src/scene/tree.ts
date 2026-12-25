@@ -276,6 +276,50 @@ export function buildThreads() {
   return ribbons(list, false);
 }
 
+export function buildTunnel() {
+  const rand = mulberry32(616);
+  const list: Strand[] = [];
+  for (let i = 0; i < 64; i++) {
+    const a = rand() * Math.PI * 2;
+    const r = 2.5 + rand() ** 1.4 * 7;
+    const tw = (rand() - 0.5) * 3.4;
+    const thick = 0.12 + rand() ** 2 * 0.34;
+    const pts: THREE.Vector3[] = [];
+    const rad: number[] = [];
+    for (let k = 0; k <= 16; k++) {
+      const f = k / 16;
+      const rr = r * (1 + 0.24 * Math.sin(f * 13 + a * 3));
+      pts.push(new THREE.Vector3(Math.cos(a + tw * f) * rr, Math.sin(a + tw * f) * rr, 20 - f * 200));
+      rad.push(thick);
+    }
+    const c = rand() < 0.45 ? TONED : rand() < 0.5 ? DEEP : MINT;
+    list.push({ pts, rad, heartAt: 0, a: c, b: c, seed: rand(), segments: 110 });
+  }
+  return ribbons(list);
+}
+
+export function buildDrift(accent: THREE.Color) {
+  const rand = mulberry32(42);
+  const list: Strand[] = [];
+  for (let i = 0; i < 26; i++) {
+    const y = (rand() - 0.5) * 34;
+    const z = -16 - rand() * 24;
+    const amp = 1.5 + rand() * 4;
+    const ph = rand() * 6.28;
+    const thick = 0.05 + rand() ** 2 * 0.3;
+    const pts: THREE.Vector3[] = [];
+    const rad: number[] = [];
+    for (let k = 0; k <= 12; k++) {
+      const x = -58 + (k / 12) * 116;
+      pts.push(new THREE.Vector3(x, y + Math.sin(x * 0.07 + ph) * amp + x * 0.08, z + Math.cos(x * 0.05 + ph) * 4));
+      rad.push(thick);
+    }
+    const c = accent.clone().multiplyScalar(0.6 + rand() * 0.4);
+    list.push({ pts, rad, heartAt: 6, a: c, b: c, seed: rand(), segments: 90 });
+  }
+  return ribbons(list);
+}
+
 function shuffle<T>(list: T[], rand: Rand) {
   for (let i = list.length - 1; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1));
