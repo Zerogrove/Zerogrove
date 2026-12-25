@@ -198,3 +198,136 @@ export const ribbonMaterial = (kind: "rope" | "thread", boost = 1, near = 34, fa
     },
   });
 
+export const trailMaterial = () =>
+  new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    uniforms: { uHead: { value: 0 }, uOn: { value: 0 }, uTime: { value: 0 } },
+    vertexShader: `
+      attribute vec3 aTangent;
+      attribute vec2 aInfo;
+      uniform float uHead;
+      varying float vK;
+      varying float vSide;
+      varying float vU;
+      void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vec3 t = normalize(normalMatrix * aTangent);
+        vec3 side = normalize(cross(t, normalize(mv.xyz)) + vec3(1e-5));
+        float back = uHead - aInfo.y;
+        vK = back < 0.0 ? 0.0 : exp(-back * 7.0);
+        mv.xyz += side * aInfo.x * (0.02 + 0.2 * vK);
+        vSide = aInfo.x;
+        vU = aInfo.y;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      uniform float uOn;
+      uniform float uTime;
+      varying float vK;
+      varying float vSide;
+      varying float vU;
+      void main() {
+        float soft = pow(clamp(1.0 - abs(vSide), 0.0, 1.0), 1.6);
+        float shimmer = 0.75 + 0.25 * sin(vU * 160.0 - uTime * 9.0);
+        gl_FragColor = vec4(mix(vec3(0.3, 1.0, 0.6), vec3(1.0, 0.86, 0.55), vK) * soft * shimmer * vK * uOn * 1.5, 1.0);
+      }`,
+  });
+
+const billboard = `
+  uniform float uSize;
+  varying vec2 vUv;
+  void main() {
+    vUv = position.xy * 2.0;
+    vec4 mv = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+    mv.xy += position.xy * uSize;
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+
+export const coreMaterial = () =>
+  new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: { uSize: { value: 11 }, uBeat: { value: 0 }, uTime: { value: 0 }, uOn: { value: 1 } },
+    vertexShader: billboard,
+    fragmentShader: `
+      uniform float uBeat;
+      uniform float uTime;
+      uniform float uOn;
+      varying vec2 vUv;
+      ${NOISE}
+      void main() {
+        vec2 q = vUv * 5.5;
+        float r = length(q);
+        vec2 dir = q / max(r, 0.001);
+        float swell = 1.0 + 0.16 * uBeat;
+        float k = r / swell;
+        float licks = noise(dir * 2.6 + vec2(0.0, uTime * 0.25) - r * 0.35) * 0.6 + noise(dir * 7.0 - vec2(uTime * 0.4, 0.0) - r * 0.9) * 0.4;
+        float threads = pow(1.0 - abs(2.0 * noise(vec2(atan(q.y, abs(q.x)) * 5.0, k * 1.6 - uTime * 0.7)) - 1.0), 5.0);
+        float body = exp(-k * k * 3.4);
+        float flame = exp(-k * (2.9 - 1.5 * licks));
+        float cells = 0.65 + 0.35 * noise(q * 5.0 + uTime * 0.6);
+        vec3 col = vec3(1.0, 0.9, 0.66) * body * cells * (0.95 + 0.5 * uBeat);
+        col += vec3(1.0, 0.62, 0.24) * flame * (0.62 + 0.4 * uBeat);
+        col += vec3(0.55, 1.0, 0.62) * threads * exp(-k * 1.25) * 0.4;
+        col += vec3(1.0, 0.66, 0.3) * exp(-r * 0.95) * (0.1 + 0.14 * uBeat);
+        gl_FragColor = vec4(col * smoothstep(5.5, 3.2, r) * uOn, 1.0);
+      }`,
+  });
+
+export const runeMaterial = (map: THREE.Texture) =>
+  new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    uniforms: { uMap: { value: map }, uTime: { value: 0 }, uOn: { value: 0 }, uBeat: { value: 0 } },
+    vertexShader: `
+      varying vec2 vUv;
+      varying float vFace;
+      void main() {
+        vUv = uv;
+        vFace = normalize(normalMatrix * normal).z;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      uniform sampler2D uMap;
+      uniform float uTime;
+      uniform float uOn;
+      uniform float uBeat;
+      varying vec2 vUv;
+      varying float vFace;
+      void main() {
+        vec4 ink = texture2D(uMap, vec2(gl_FrontFacing ? vUv.x : 1.0 - vUv.x, vUv.y));
+        float a = ink.a;
+        float dear = step(ink.g, 0.5) * step(0.05, a);
+        float sweep = pow(0.5 + 0.5 * sin(vUv.x * 18.85 - uTime * 0.9), 6.0);
+        vec3 col = mix(vec3(1.0, 0.8, 0.42) * (0.4 + 1.3 * sweep), vec3(1.0, 0.34, 0.5) * (0.7 + 1.1 * uBeat), dear);
+        gl_FragColor = vec4(col * a * smoothstep(0.02, 0.45, abs(vFace)) * uOn, 1.0);
+      }`,
+  });
+
+export const sparkMaterial = () =>
+  new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: { uSize: { value: 5 }, uOn: { value: 0 }, uTime: { value: 0 } },
+    vertexShader: billboard,
+    fragmentShader: `
+      uniform float uOn;
+      uniform float uTime;
+      varying vec2 vUv;
+      void main() {
+        float r = length(vUv);
+        float core = smoothstep(0.09, 0.04, r);
+        float glow = exp(-r * 7.0) * smoothstep(1.0, 0.5, r);
+        float ray = exp(-abs(vUv.x) * 38.0) * exp(-abs(vUv.y) * 5.0) + exp(-abs(vUv.y) * 38.0) * exp(-abs(vUv.x) * 5.0);
+        gl_FragColor = vec4((vec3(1.0, 0.95, 0.82) * core * 1.8 + vec3(1.0, 0.78, 0.4) * (glow * 0.75 + ray * 0.3)) * uOn, 1.0);
+      }`,
+  });
+
