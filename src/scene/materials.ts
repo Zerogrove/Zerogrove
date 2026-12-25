@@ -397,3 +397,66 @@ export const glowMaterial = (accent: THREE.Color) =>
       }`,
   });
 
+export const skyMaterial = () =>
+  new THREE.ShaderMaterial({
+    depthWrite: false,
+    depthTest: false,
+    side: THREE.BackSide,
+    uniforms: { uA: { value: BG }, uB: { value: new THREE.Color("#06351f") }, uC: { value: new THREE.Color("#3a2408") }, uGlow: { value: 1 } },
+    vertexShader: `
+      varying vec3 vDir;
+      void main() {
+        vDir = position;
+        vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0);
+        gl_Position = p.xyww;
+      }`,
+    fragmentShader: `
+      uniform vec3 uA;
+      uniform vec3 uB;
+      uniform vec3 uC;
+      uniform float uGlow;
+      varying vec3 vDir;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      void main() {
+        vec3 d = normalize(vDir);
+        float band = exp(-pow(d.y * 2.3 - 0.25 + 0.2 * sin(d.x * 3.0 + 1.0), 2.0));
+        float cloud = 0.5 + 0.5 * sin(d.x * 4.0 + 2.0 * sin(d.y * 5.0 + d.z * 3.0));
+        vec3 col = uA + uB * band * (0.4 + 0.6 * cloud) * uGlow;
+        col += uC * exp(-pow((d.y + 0.18) * 5.0, 2.0)) * 0.55 * uGlow;
+        col += (hash(gl_FragCoord.xy) - 0.5) / 180.0;
+        gl_FragColor = vec4(col, 1.0);
+        #include <colorspace_fragment>
+      }`,
+  });
+
+export const dustMaterial = () =>
+  new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: { uTime: { value: 0 }, uScale: { value: 500 }, uOn: { value: 1 }, uAlt: { value: new THREE.Color(1, 0.8, 0.4) } },
+    vertexShader: `
+      uniform float uTime;
+      uniform float uScale;
+      uniform vec3 uAlt;
+      attribute vec4 aSeed;
+      varying vec3 vCol;
+      void main() {
+        vec3 p = position;
+        p.y += mod(uTime * (0.15 + aSeed.x * 0.4) + aSeed.y * 40.0, 40.0) - 20.0;
+        p.x += sin(uTime * 0.3 + aSeed.z * 20.0) * 0.8;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        float edge = smoothstep(20.0, 14.0, abs(p.y - position.y));
+        float near = smoothstep(1.0, 5.0, -mv.z);
+        vCol = mix(vec3(0.3, 1.0, 0.6), uAlt, step(0.6, aSeed.w)) * edge * near * (0.4 + 0.6 * sin(uTime * 1.5 + aSeed.z * 30.0));
+        gl_PointSize = clamp((0.05 + aSeed.x * 0.09) * uScale / -mv.z, 1.0, 14.0);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      uniform float uOn;
+      varying vec3 vCol;
+      void main() {
+        float a = smoothstep(0.5, 0.0, length(gl_PointCoord - 0.5));
+        gl_FragColor = vec4(max(vCol, 0.0) * a * a * uOn, 1.0);
+      }`,
+  });
