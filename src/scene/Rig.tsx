@@ -28,6 +28,9 @@ export default function Rig() {
     v: [0, 0, 0, 0, 0, 0],
     look: new THREE.Vector3(),
     pos: new THREE.Vector3(),
+    fromPos: new THREE.Vector3(),
+    fromLook: new THREE.Vector3(),
+    arc: 0,
     fov: 0,
     px: 0,
     py: 0,
@@ -63,6 +66,7 @@ export default function Rig() {
         const b = branches.find((x) => x.slug === slug) ?? branches[0];
         s.dive = { kind, t: 0, from: camera.position.clone(), orb: b.orb, to: live.focus };
         live.veilColor.copy(b.accent);
+        flight.on = false;
       }
     }
 
@@ -108,6 +112,20 @@ export default function Rig() {
       }
     }
 
+    if (flight.on && !s.dive) {
+      if (flight.fresh) {
+        flight.fresh = false;
+        s.fromPos.copy(camera.position);
+        s.fromLook.copy(s.look);
+        s.arc = live.vista > 0.5 ? 0 : 9;
+      }
+      flight.u += (Math.min(dt, 0.05) * (live.reduced ? 12 : 1)) / 2.1;
+      const u = clamp(flight.u);
+      flight.k = 1 - (1 - smooth(u)) ** 1.8;
+      ui = u < 0.4 ? 1 - smooth(u / 0.25) : smooth((u - 0.7) / 0.3);
+      if (u >= 1) flight.on = false;
+    }
+
     live.homeUi = place === "tree" ? ui : 0;
     live.worldUi = place === "world" ? ui : 0;
     stage.tree = tunnel < 0 && place === "tree";
@@ -147,6 +165,11 @@ export default function Rig() {
       const reach = s.pos.distanceTo(s.look) * 0.022;
       s.pos.x += (s.px + Math.sin(live.time * 0.23) * 0.5) * reach;
       s.pos.y += (-s.py * 0.6 + Math.cos(live.time * 0.19) * 0.35) * reach;
+      if (flight.on) {
+        s.pos.lerpVectors(s.fromPos, s.pos, flight.k);
+        s.pos.z += Math.sin(flight.k * Math.PI) * s.arc;
+        s.look.lerpVectors(s.fromLook, s.look, smooth(flight.u * 1.35));
+      }
       if (s.dive) {
         const k = approach > 0 ? approach : 1 - leave;
         if (approach > 0) s.pos.copy(s.dive.from);
