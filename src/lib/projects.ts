@@ -19,6 +19,35 @@ export interface Project {
 
 export const projects: Project[] = [
   {
+    slug: "zbr",
+    accent: "#ffa94d",
+    name: "ZBR",
+    kicker: "Scripting language",
+    tagline: "Discord bots, written as plain files.",
+    description:
+      "ZBR is a scripting language for Discord bots, powered by a Rust runtime engine. You write commands as plain .zbr files using ZBR functions, with no boilerplate, no event handlers and no framework knowledge required.",
+    tech: ["Rust", "Serenity", "SQLite"],
+    url: "https://zbrlang.org",
+    github: "https://github.com/zbrlang",
+    parts: [
+      { name: "Docs", note: "The full function and trigger reference", url: "https://zbrlang.org/docs" },
+      { name: "Dashboard", note: "Manage and test your bots in the browser", url: "https://app.zbrlang.org" },
+      { name: "Extensions", note: "Editor and tool extensions", url: "https://github.com/zbrlang/zbr-extensions" },
+    ],
+  },
+  {
+    slug: "zos",
+    accent: "#6ff3ff",
+    name: "zOS",
+    kicker: "Operating system",
+    tagline: "An OS that draws every pixel itself.",
+    description:
+      "An operating system written in Rust that draws every pixel itself: its own kernel, drivers, TCP/IP, TLS, window manager, package manager and a tiny browser.",
+    tech: ["Rust", "Assembly", "TCP/IP and TLS"],
+    url: "https://zosrs.com",
+    github: "https://github.com/itszubariel/zOS",
+  },
+  {
     slug: "track-birthdays",
     accent: "#ff9ec7",
     name: "Track Birthdays",
@@ -64,35 +93,8 @@ export const projects: Project[] = [
       { name: "API", note: "Public endpoints for BDFD infrastructure", url: "https://bdtools.xyz/docs" },
     ],
   },
-  {
-    slug: "zbr",
-    accent: "#ffa94d",
-    name: "ZBR",
-    kicker: "Scripting language",
-    tagline: "Discord bots, written as plain files.",
-    description:
-      "ZBR is a scripting language for Discord bots, powered by a Rust runtime engine. You write commands as plain .zbr files using ZBR functions, with no boilerplate, no event handlers and no framework knowledge required.",
-    tech: ["Rust", "Serenity", "SQLite"],
-    url: "https://zbrlang.org",
-    github: "https://github.com/zbrlang",
-    parts: [
-      { name: "Docs", note: "The full function and trigger reference", url: "https://zbrlang.org/docs" },
-      { name: "Dashboard", note: "Manage and test your bots in the browser", url: "https://app.zbrlang.org" },
-      { name: "Extensions", note: "Editor and tool extensions", url: "https://github.com/zbrlang/zbr-extensions" },
-    ],
-  },
-  {
-    slug: "zos",
-    accent: "#6ff3ff",
-    name: "zOS",
-    kicker: "Operating system",
-    tagline: "An OS that draws every pixel itself.",
-    description:
-      "An operating system written in Rust that draws every pixel itself: its own kernel, drivers, TCP/IP, TLS, window manager, package manager and a tiny browser.",
-    tech: ["Rust", "Assembly", "TCP/IP and TLS"],
-    url: "https://zosrs.com",
-    github: "https://github.com/itszubariel/zOS",
-  },
 ];
+
+export const brief = (p: Project) => p.description.match(/^.*?\.(?=\s|$)/)?.[0] ?? p.description;
 
 export const getProject = (slug: string) => projects.find((p) => p.slug === slug);
