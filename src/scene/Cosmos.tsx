@@ -1,0 +1,284 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import * as THREE from "three";
+import { useFrame, useThree } from "@react-three/fiber";
+import { live } from "@/lib/store";
+import { mulberry32 } from "@/lib/rng";
+import { ribbonMaterial } from "./materials";
+import { flown, parted } from "./journey";
+import { branches, buildCrown, detail } from "./tree";
+import { stage } from "./Rig";
+import { feed } from "./Tree";
+
+function noiseTexture() {
+  const size = 256;
+  const data = new Uint8Array(size * size * 4);
+  const rand = mulberry32(404);
+  for (let ch = 0; ch < 2; ch++) {
+    const sum = new Float32Array(size * size);
+    let amp = 0.5;
+    for (let cells = 4; cells <= 64; cells *= 2) {
+      const grid = Float32Array.from({ length: cells * cells }, rand);
+      const step = cells / size;
+      for (let y = 0; y < size; y++) {
+        const gy = y * step;
+        const y0 = Math.floor(gy);
+        const fy = gy - y0;
+        const v = fy * fy * (3 - 2 * fy);
+        const r0 = y0 * cells;
+        const r1 = ((y0 + 1) % cells) * cells;
+        for (let x = 0; x < size; x++) {
+          const gx = x * step;
+          const x0 = Math.floor(gx);
+          const fx = gx - x0;
+          const u = fx * fx * (3 - 2 * fx);
+          const x1 = (x0 + 1) % cells;
+          const a = grid[r0 + x0] + (grid[r0 + x1] - grid[r0 + x0]) * u;
+          const b = grid[r1 + x0] + (grid[r1 + x1] - grid[r1 + x0]) * u;
+          sum[y * size + x] += (a + (b - a) * v) * amp;
+        }
+      }
+      amp *= 0.5;
+    }
+    for (let i = 0; i < sum.length; i++) data[i * 4 + ch] = Math.min(255, Math.max(0, ((sum[i] - 0.2) / 0.57) * 255));
+  }
+  const t = new THREE.DataTexture(data, size, size);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
+  return t;
+}
+
+const uniforms = (map: THREE.Texture) => ({
+  uMap: { value: map },
+  uTime: { value: 0 },
+  uOn: { value: 0 },
+  uEnd: { value: 0 },
+  uVista: { value: 1 },
+  uOpen: { value: branches.map(() => 0) },
+  uBeat: { value: 0 },
+  uScale: { value: 900 },
+  uBloom: { value: 0 },
+});
+
+const skyMaterial = (map: THREE.Texture) =>
+  new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: uniforms(map),
+    vertexShader: `
+      varying vec2 vPos;
+      void main() {
+        vec4 world = modelMatrix * vec4(position, 1.0);
+        vPos = world.xy;
+        gl_Position = projectionMatrix * viewMatrix * world;
+      }`,
+    fragmentShader: `
+      uniform sampler2D uMap;
+      uniform float uTime;
+      uniform float uOn;
+      uniform float uEnd;
+      uniform float uBeat;
+      uniform float uVista;
+      uniform float uBloom;
+      varying vec2 vPos;
+      void main() {
+        vec2 q = vPos;
+        float t = uTime * 0.0035;
+        vec2 warp = texture2D(uMap, q * 0.0062 + vec2(t, -t * 0.6)).rg - 0.5;
+        vec2 big = texture2D(uMap, q * 0.0085 + warp * 0.34 + vec2(-t, t * 0.4)).rg;
+        vec2 fine = texture2D(uMap, q * 0.024 + warp * 0.8 + vec2(t * 1.6, t)).rg;
+        vec2 grit = texture2D(uMap, q * 0.07 + big * 0.5).rg;
+        float cloud = big.r * 0.55 + fine.r * 0.32 + grit.r * 0.13;
+        float shade = big.g * 0.55 + fine.g * 0.33 + grit.g * 0.12;
+        float lit = smoothstep(0.32, 0.8, cloud);
+
+        float up = smoothstep(-2.0, 24.0, q.y + (big.g - 0.5) * 16.0);
+        vec3 low = vec3(0.012, 0.21, 0.13);
+        vec3 mid = vec3(0.012, 0.23, 0.29);
+        vec3 high = vec3(0.045, 0.1, 0.46);
+        vec3 col = mix(mix(low, mid, smoothstep(0.0, 0.5, up)), high, smoothstep(0.4, 1.0, up));
+        col = mix(col, vec3(0.2, 0.07, 0.42), smoothstep(0.55, 0.85, fine.g) * up * 0.6);
+        col *= 0.18 + 1.25 * lit;
+
+        vec2 c = (q - vec2(0.0, 18.0)) / vec2(31.0, 19.0);
+        float crown = exp(-dot(c, c) * 1.5);
+        col += mix(vec3(0.12, 0.2, 0.74), vec3(0.42, 0.42, 0.95), smoothstep(0.45, 0.8, fine.r)) * crown * (0.18 + 0.95 * lit);
+        vec2 e = (q - vec2(0.0, 11.0)) / vec2(8.0, 12.0);
+        col += vec3(0.32, 1.0, 0.72) * exp(-dot(e, e)) * (0.3 + 0.5 * cloud);
+
+        vec2 h = (vec2(abs(q.x), q.y) - vec2(8.5, -1.5)) / vec2(9.5, 8.5);
+        float halo = exp(-pow(dot(h, h), 1.4));
+        col += vec3(0.24, 0.86, 0.46) * halo * (0.22 + 0.62 * cloud) * (1.0 + 0.12 * uBeat);
+
+        vec2 d = q - vec2(0.0, -2.0);
+        float r = length(d);
+        float a = atan(d.x, d.y);
+        float beam = texture2D(uMap, vec2(a * 0.55 + t * 1.5, 0.13 + t)).r * 0.6 + texture2D(uMap, vec2(a * 1.7 - t * 2.0, 0.61)).g * 0.4;
+        beam = pow(smoothstep(0.4, 0.86, beam), 1.6) * smoothstep(2.0, 0.7, abs(a)) * exp(-r * 0.028);
+        col += mix(vec3(0.3, 1.0, 0.6), vec3(0.5, 0.75, 1.0), smoothstep(8.0, 45.0, r)) * beam * (0.2 + 0.42 * uEnd);
+
+        float away = length(q / vec2(48.0, 30.0) - vec2(0.0, 0.12));
+        float dark = smoothstep(0.46, 0.64, shade + away * 0.16 - crown * 0.14 - halo * 0.1);
+        col *= 1.0 - dark * 0.9;
+        col += vec3(0.03, 0.3, 0.27) * smoothstep(0.34, 0.5, shade + away * 0.16 - crown * 0.14) * (1.0 - dark) * 0.35;
+        col *= mix(1.0, smoothstep(1.75, 0.55, away), uVista);
+        col *= mix(0.44, 0.95 + 0.08 * uEnd, uVista);
+        float seen = smoothstep(0.0, 20.0, uBloom - length(q * vec2(0.6, 0.85)) + (big.g - 0.5) * 22.0);
+        col *= mix(0.03, 1.0, seen);
+        gl_FragColor = vec4(max(col, 0.0), 1.0);
+      }`,
+  });
+
+const screen = new THREE.PlaneGeometry(2, 2);
+
+const layerMaterial = (front: boolean) =>
+  new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    depthTest: !front,
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
+    uniforms: { uMap: { value: null as THREE.Texture | null }, uOn: { value: 0 } },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = vec4(position.xy, 1.0, 1.0);
+      }`,
+    fragmentShader: `
+      uniform sampler2D uMap;
+      uniform float uOn;
+      varying vec2 vUv;
+      void main() {
+        vec4 c = texture2D(uMap, vUv);
+        float dither = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+        ${front ? "gl_FragColor = c * uOn;" : "gl_FragColor = vec4(max(c.rgb + dither / 220.0, 0.0) * uOn, uOn);"}
+      }`,
+  });
+
+const layer = (geometry: THREE.BufferGeometry, material: THREE.Material, order: number) => {
+  const m = new THREE.Mesh(geometry, material);
+  m.frustumCulled = false;
+  m.renderOrder = order;
+  return m;
+};
+
+export default function Cosmos() {
+  const [born, setBorn] = useState(false);
+  useFrame(() => {
+    if (!born && live.ready && stage.tree) setBorn(true);
+  });
+  return born ? <Vista /> : null;
+}
+
+function Vista() {
+  const size = useThree((s) => s.size);
+  const wide = size.width > size.height;
+  const group = useRef<THREE.Group>(null);
+  const fade = useRef(0);
+  const crownRef = useRef<THREE.Mesh>(null);
+  const smokeRef = useRef<THREE.Mesh>(null);
+  const plane = useMemo(() => new THREE.PlaneGeometry(260, 170), []);
+  const map = useMemo(noiseTexture, []);
+  const crown = useMemo(buildCrown, []);
+  const crownMat = useMemo(() => ribbonMaterial("rope"), []);
+  const geos = useMemo(() => ({ mist: buildMist(), sparkles: buildSparkles(crown.tips, 3800), streams: buildStreams(3000), haze: buildHaze(crown.tips) }), [crown]);
+  const smoke = useMemo(() => buildSmoke(wide), [wide]);
+  const mats = useMemo(
+    () => ({ sky: skyMaterial(map), mist: puffMaterial(map, false), smoke: puffMaterial(map, true), sparkles: sparkleMaterial(map), streams: streamMaterial(map), haze: hazeMaterial(map) }),
+    [map],
+  );
+  const layers = useMemo(() => ({ back: layerMaterial(false), front: layerMaterial(true) }), []);
+  const targets = useMemo(() => {
+    const make = () => new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, depthBuffer: false });
+    return { back: make(), front: make() };
+  }, []);
+  const scenes = useMemo(() => {
+    const back = new THREE.Scene();
+    const sky = layer(plane, mats.sky, 0);
+    sky.position.set(0, 6, -34);
+    back.add(sky, layer(geos.mist, mats.mist, 1));
+    const front = new THREE.Scene();
+    front.add(layer(smoke, mats.smoke, 0));
+    return { back, front };
+  }, [plane, mats, geos, smoke]);
+
+  useEffect(
+    () => () => [plane, map, crown.geometry, crownMat, ...Object.values(geos), ...Object.values(mats), ...Object.values(layers), ...Object.values(targets)].forEach((x) => x.dispose()),
+    [plane, map, crown, crownMat, geos, mats, layers, targets],
+  );
+  useEffect(() => () => smoke.dispose(), [smoke]);
+  useEffect(() => {
+    const k = 540 / Math.max(540, Math.min(size.width, size.height));
+    for (const t of Object.values(targets)) t.setSize(Math.round(size.width * k), Math.round(size.height * k));
+  }, [size, targets]);
+
+  useFrame((state, dt) => {
+    const g = group.current;
+    if (!g) return;
+    fade.current = live.reduced ? 1 : Math.min(1, fade.current + Math.min(dt, 0.05) * 0.8);
+    g.visible = stage.tree;
+    if (!g.visible) return;
+    const born = THREE.MathUtils.smoothstep(fade.current, 0, 1);
+    const late = born * THREE.MathUtils.smoothstep(live.bloom, 12, 58);
+    const vista = live.vista;
+    const grand = vista > 0.002;
+    const open = branches.map((_, i) => flown((p) => parted(i, p)));
+    const scale = (state.size.height * state.gl.getPixelRatio()) / (2 * Math.tan((45 * Math.PI) / 360));
+    for (const m of Object.values(mats)) {
+      m.uniforms.uTime.value = live.time;
+      m.uniforms.uOn.value = m === mats.sky || m === mats.smoke ? 1 : m === mats.mist ? vista * late : m === mats.streams ? late * (0.3 + 0.7 * vista) : m === mats.sparkles ? late * (0.45 + 0.55 * vista) : born;
+      m.uniforms.uVista.value = vista;
+      m.uniforms.uOpen.value = open;
+      m.uniforms.uEnd.value = live.finale;
+      m.uniforms.uBeat.value = live.beat;
+      m.uniforms.uScale.value = scale;
+      m.uniforms.uBloom.value = live.bloom;
+    }
+    if (crownRef.current) crownRef.current.visible = grand;
+    if (smokeRef.current) smokeRef.current.visible = grand;
+    scenes.back.children[1].visible = grand;
+    detail(crown.geometry, false);
+    feed(crownMat, state);
+    const u = crownMat.uniforms;
+    u.uGrow.value = live.vista;
+    u.uVista.value = live.vista;
+    u.uReveal.value = live.reveal;
+    u.uFinale.value = live.finale;
+    u.uCore.value = 0.85 + 0.45 * live.beat;
+    u.uBeatFront.value = Math.max(0, (live.time % 2.3) - 0.12) * 24;
+    u.uBeatOn.value = 0.8 * (1 - THREE.MathUtils.smoothstep(live.time % 2.3, 1.7, 2.3));
+    u.uFogNear.value = wide ? 50 : 90;
+    u.uFogFar.value = wide ? 170 : 230;
+
+    scenes.front.rotation.y = live.sway * 0.8;
+    const { gl, camera } = state;
+    const before = gl.getRenderTarget();
+    const alpha = gl.getClearAlpha();
+    gl.setClearAlpha(0);
+    for (const k of ["back", "front"] as const) {
+      if (k === "front" && !grand) continue;
+      gl.setRenderTarget(targets[k]);
+      gl.clear();
+      gl.render(scenes[k], camera);
+      layers[k].uniforms.uMap.value = targets[k].texture;
+      layers[k].uniforms.uOn.value = k === "front" ? late * vista : born;
+    }
+    gl.setClearAlpha(alpha);
+    gl.setRenderTarget(before);
+  }, -1);
+
+  return (
+    <group ref={group} visible={false}>
+      <mesh geometry={screen} material={layers.back} frustumCulled={false} renderOrder={-5} />
+      <mesh ref={crownRef} geometry={crown.geometry} material={crownMat} frustumCulled={false} />
+      <points geometry={geos.sparkles} material={mats.sparkles} frustumCulled={false} renderOrder={1} />
+      <points geometry={geos.streams} material={mats.streams} frustumCulled={false} renderOrder={1} />
+      <mesh geometry={geos.haze} material={mats.haze} frustumCulled={false} renderOrder={3} />
+      <mesh ref={smokeRef} geometry={screen} material={layers.front} frustumCulled={false} renderOrder={6} />
+    </group>
+  );
+}
